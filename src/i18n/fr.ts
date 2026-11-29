@@ -33,7 +33,7 @@ export const FR: { [english: string]: string } = {
     "Ride your trainer in Red Dead 2": "Roule sur ton home trainer dans Red Dead 2",
     "Plan rides on the RDR2 map": "Prépare des sorties sur la carte de RDR2",
     "Electric car range": "Autonomie des voitures électriques",
-    "Cost, payback and CO2": "Coût, rentabilité et CO2",
+    "Should you trade in for an EV?": "Faut-il passer à l'électrique ?",
     "Convert DWFx drawings to PDF": "Convertit des dessins DWFx en PDF",
     "Draw and animate plays": "Dessine et anime des systèmes de jeu",
     "Back to your game": "Retour à ta partie",

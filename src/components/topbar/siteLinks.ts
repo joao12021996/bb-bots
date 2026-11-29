@@ -44,7 +44,7 @@ export const SITE_GROUPS: { name: string; links: SiteLink[] }[] = [
         name: "More",
         links: [
             { emoji: "🔋", name: "EV Range Calculator", blurb: "Electric car range", url: `${SITE}/evrange/` },
-            { emoji: "⛽", name: "EV vs Gas Car", blurb: "Cost, payback and CO2", url: `${SITE}/evvsgas/` },
+            { emoji: "⛽", name: "EV vs Gas Car", blurb: "Should you trade in for an EV?", url: `${SITE}/evvsgas/` },
             { emoji: "📐", name: "DWFx to PDF", blurb: "Convert DWFx drawings to PDF", url: `${SITE}/dwfx2pdf/` },
             { emoji: "🏀", name: "Basketball Play Designer", blurb: "Draw and animate plays", url: `${SITE}/basketball-play-designer/` },
         ],
