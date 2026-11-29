@@ -2,6 +2,7 @@ import "./bulma.scss";
 import React from "react";
 import { Sidebar } from "../sidebar/sidebar";
 import { ContactLink, PrivacyLink, Topbar } from "../topbar/topBar";
+import { SiteMenus } from "../topbar/otherGames";
 import { MainContentArea } from "./mainContentArea";
 import { MainPageController } from "./mainPageController";
 
@@ -46,6 +47,7 @@ export class MainPage extends React.Component<MainPageProps, MainPageState> {
                     <ContactLink />
                     <span aria-hidden="true"> · </span>
                     <PrivacyLink />
+                    <SiteMenus />
                 </footer>
             </div>
         );
