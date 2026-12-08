@@ -3,6 +3,7 @@ import { rng } from "../../utils";
 import { setRelationship, shiftRelationship, socialFactor } from "./relationships";
 import { alliesOf, AllianceBook, randomAllianceName } from "./alliances";
 import { bestReason, convincedText, PitchReason, reasonBonus, reasonFit, unconvincedText } from "./pitch";
+import { allied } from "./promises";
 
 export { setRelationship, shiftRelationship, socialFactor };
 
@@ -18,6 +19,7 @@ export type DealAction =
     | { kind: "pity"; botId: number } // a nominee's pity pitch
     | { kind: "tellVote"; botId: number; targetId: number } // "I'm voting to evict X" (true or not)
     | { kind: "voteAsk"; botId: number; targetId: number } // "vote out X with me"
+    | { kind: "throwAsk"; botId: number } // "throw the next comp for me" (a favour: they're owed safety next week)
     | { kind: "tellTarget"; botId: number; targetId: number } // the HoH: "the target is X" (true or not)
     | { kind: "flirt"; botId: number } // maybe the start of a showmance
     | { kind: "confront"; botId: number } // a blow-up: the house picks sides
@@ -32,7 +34,7 @@ export type DealAction =
     | { kind: "final3"; botId: number; targetId: number }
     | { kind: "juryCase"; botId: number };
 
-export const DEAL_KINDS = ["allianceCall", "voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
+export const DEAL_KINDS = ["allianceCall", "throwAsk", "voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
 
 export function isDealAction(action: SocialAction): action is DealAction {
     return DEAL_KINDS.includes(action.kind);
@@ -107,7 +109,8 @@ export function performSocialAction(
     const bonus = reasonBonus(bot, target, human, action.reason);
     const pConvince = Math.max(
         0.05,
-        Math.min(0.95, (0.35 + trust * 0.5 + bonus) * sf - Math.max(0, botLikesTarget) * 0.4)
+        // an ally's word carries more weight
+        Math.min(0.95, (0.35 + trust * 0.5 + bonus + (allied(bot.id, humanId) ? 0.2 : 0)) * sf - Math.max(0, botLikesTarget) * 0.4)
     );
     if (rand() < pConvince) {
         shiftRelationship(gs, bot.id, target.id, -0.15 * sf);

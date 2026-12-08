@@ -114,8 +114,20 @@ export function setSuspicion(k: number) {
     suspicion = k;
 }
 
+// Whether two houseguests are in an alliance together (set by the controller: see setAllySource).
+let allySource: (a: number, b: number) => boolean = () => false;
+export function setAllySource(source: (a: number, b: number) => boolean) {
+    allySource = source;
+}
+export function allied(a: number, b: number): boolean {
+    return allySource(a, b);
+}
+
+// How readily `listener` takes what `speaker` says: trust, the speaker's reputation, and (a lot) whether they're in
+// an alliance together. Word from an ally carries.
 export function belief(ledger: Ledger, listener: number, speaker: number): number {
-    return clamp(0.4 + 1.2 * trustOf(ledger, listener, speaker) + 0.1 * reputation(ledger, speaker), 0.3, 1.4) * suspicion;
+    const ally = allied(listener, speaker);
+    return clamp(0.4 + 1.2 * trustOf(ledger, listener, speaker) + 0.1 * reputation(ledger, speaker) + (ally ? 0.3 : 0), ally ? 0.6 : 0.3, ally ? 1.6 : 1.4) * suspicion;
 }
 
 export function trustLabel(trust: number): string {

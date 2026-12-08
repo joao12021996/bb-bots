@@ -61,6 +61,7 @@ import {
     acceptFinal2,
     answerVoteQuestion,
     askForVote,
+    askToThrow,
     botDealApproaches,
     offerFinal2,
     offerVoteDeal,
@@ -867,6 +868,15 @@ export abstract class ControllerSocial extends ControllerComps {
         return { text: lines.join(" "), good: vote.agreed };
     }
 
+    // The comp a bot could throw for a player right now: the HoH comp (in the morning, before it), or the veto (once
+    // the nominations are in, before the veto comp). Null: neither's coming up.
+    public throwRole(): "hoh" | "veto" | null {
+        const step = this.state.step;
+        if (step === Step.SocialMorning) return "hoh";
+        if (step === Step.SocialAfternoon) return "veto";
+        return null;
+    }
+
     // Whether an alliance has agreed (at a meeting this week) to bring this houseguest in. An alliance with nobody
     // else in it to ask needs no meeting.
     public inviteAgreed(allianceId: number, candidateId: number): boolean {
@@ -962,6 +972,18 @@ export abstract class ControllerSocial extends ControllerComps {
                 return offerVoteDeal(gs, this.ledger, actorId, action.botId, week);
             case "pity":
                 return pityPitch(gs, actorId, action.botId);
+            case "throwAsk": {
+                const role = this.throwRole();
+                if (!role) return { text: "There's no comp coming up to throw.", good: false };
+                const throws = (this.state.week.throws = this.state.week.throws || []);
+                if (throws.some((t) => t.botId === action.botId && t.role === role))
+                    return { text: `${getById(gs, action.botId).name} already said they'd throw it.`, good: true };
+                const bot = getById(gs, action.botId);
+                const inDanger = nonEvictedHouseguests(gs).some((hg) => hg.id !== bot.id && hg.hitList.slice(0, 2).some((e) => e.id === bot.id));
+                const out = askToThrow(gs, this.ledger, actorId, action.botId, role, noms, week, this.allyIds(actorId).includes(action.botId), role === "hoh" && inDanger);
+                if (out.good) throws.push({ botId: action.botId, forId: actorId, role });
+                return out;
+            }
             case "voteAsk":
                 return askForVote(gs, this.ledger, actorId, action.botId, action.targetId, noms, week, this.allyIds(actorId).includes(action.botId));
             case "tellVote":
@@ -1124,7 +1146,7 @@ export abstract class ControllerSocial extends ControllerComps {
             voterId,
             intended,
             noms.map((n) => n.id),
-            info ? info.lies : 1
+            (info ? info.lies : 1) * (this.allyIds(voterId).includes(actor.id) ? 0.4 : 1) // allies are straighter with you
         );
         mine[voterId] = answer.said;
         this.noteRead(actor.id, voterId, true);
@@ -1351,7 +1373,8 @@ export abstract class ControllerSocial extends ControllerComps {
         const botVotes = botId !== hohId && !noms.includes(botId);
         const real = bot.relationships[actor.id] ?? 0;
         const info = this.traitsOf(botId);
-        const lies = info ? info.lies : 1;
+        // allies are straighter with you
+        const lies = (info ? info.lies : 1) * (this.allyIds(botId).includes(actor.id) ? 0.4 : 1);
 
         // an action, done in the conversation: talking already took its action (a house meeting takes one more)
         const act = (action: SocialAction, yes: Reply, no: Reply, about: string = "") => {
@@ -1405,6 +1428,7 @@ export abstract class ControllerSocial extends ControllerComps {
                 pity: ["pityYes", "decline"],
                 tellVote: ["heard", "listen"],
                 voteAsk: ["accept", "decline"],
+                throwAsk: ["accept", "decline"],
                 tellTarget: ["heard", "listen"],
                 vetoCase: ["vetoYes", "vetoNo"],
                 final3: ["accept", "decline"],

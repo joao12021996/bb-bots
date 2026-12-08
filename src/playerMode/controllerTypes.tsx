@@ -73,6 +73,8 @@ export interface WeekProgress {
     mergeTries?: string[]; // pairs of alliances ("id:id") a player has asked to merge this week
     inviteOk?: { [allianceId: number]: number[] }; // who each alliance agreed (at a meeting) can be invited this week
     inviteAsked?: string[]; // "allianceId:candidateId": already put to the alliance this week
+    // bots that said yes to throwing a comp for a player this week: the comp, and who for
+    throws?: { botId: number; forId: number; role: "hoh" | "veto" }[];
     backdoor?: number; // a player HoH's backdoor plan: nominate pawns, and put this houseguest up once the veto's used
     spoke?: number[]; // nominees who have given their eviction-night speech
     wallDeals?: { hohId: number; toId: number }[]; // endurance deals: if `hohId` wins HoH, they owe `toId` safety

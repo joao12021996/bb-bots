@@ -8,13 +8,13 @@ import { Scene } from "../components/episode/scenes/scene";
 import { NextEpisodeButton } from "../components/nextEpisodeButton/nextEpisodeButton";
 import { evictHouseguest, refreshHgStats } from "../components/episode/utilities/evictHouseguest";
 import { Difficulty, SeasonRules, withDefaults } from "./rules";
-import { setSuspicion } from "./social/promises";
+import { setAllySource, setSuspicion } from "./social/promises";
 import { capitalize, explainNomination, ReasonContext } from "./social/reasons";
 import { botPercentile } from "./comps/botScores";
 import { seededRand } from "./comps/random";
 import { rankResults } from "./comps/compRunner";
 import { Approach, shiftRelationship, setRelationship, SocialMemory } from "./social/socialActions";
-import { fallBackToPlanB, Alliance, AllianceBook, aliveMembers, betray, botNominate, pruneAlliances } from "./social/alliances";
+import { fallBackToPlanB, Alliance, AllianceBook, aliveMembers, alliesOf, betray, botNominate, pruneAlliances } from "./social/alliances";
 import { DAY_PART, dayOf } from "./days";
 import { audienceScore, botGhostSwap, botOverthrow, HOLDABLE, PowerId, POWERS, PowerSlot, PowersState } from "./social/powers";
 import { FeedLine } from "./social/feed";
@@ -96,6 +96,8 @@ export abstract class ControllerCore {
         this.applyDifficulty();
         // comps that quote the bots (Who Said It?) hear the voices of this season's bots
         setPersonalitySource(() => this.personalities);
+        // word from an alliance member carries more weight
+        setAllySource((a, b) => alliesOf(this.state.book, a).has(b));
     }
 
     // Bots believe what they're told more readily, or less, depending on the difficulty.

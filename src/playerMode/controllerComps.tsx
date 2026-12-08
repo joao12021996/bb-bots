@@ -184,7 +184,12 @@ export abstract class ControllerComps extends ControllerCore {
             .map((hg) => {
                 const info = this.traitsOf(hg.id);
                 const throwing = throwChance(this.gameState, this.book, hg, role, this.state.week, this.throwScore(hg.id)) * (info ? info.throws : 1);
-                const threw = Math.abs(rng().randomFloat()) < throwing;
+                // asked to throw it for someone who's playing, and said yes: they mostly keep their word
+                const asked = (this.state.week.throws || []).some(
+                    (t) => t.botId === hg.id && t.role === role && participants.some((p) => p.id === t.forId)
+                );
+                const roll = Math.abs(rng().randomFloat());
+                const threw = asked ? roll < Math.max(0.5, 1 - 0.15 * (info ? info.lies : 1)) : roll < throwing;
                 const percentile = Math.max(0, Math.min(1, this.botSkill(hg) + this.compBoost(hg.id, comp, seed)));
                 return { id: hg.id, skill: percentile * (threw ? THROW_EFFORT : 1), threw };
             });

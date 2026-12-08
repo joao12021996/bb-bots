@@ -31,10 +31,10 @@ import {
     settleFinalPledges,
     settleNominationPledges,
 } from "./social/promises";
-import { answerVoteQuestion, askForVote, blameVote, botDealApproaches, offerFinal2, tellVote } from "./social/campaign";
+import { answerVoteQuestion, askForVote, askToThrow, blameVote, botDealApproaches, offerFinal2, tellVote } from "./social/campaign";
 import { apparentRelationship, assignPersonalities, PERSONALITY_IDS, voice } from "./social/personality";
 import { botShowmances, flirt } from "./social/showmance";
-import { reveal, shiftTrust, trustOf } from "./social/promises";
+import { belief, reveal, shiftTrust, trustOf } from "./social/promises";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
     botFight,
@@ -1272,6 +1272,79 @@ describe("pawn talk", () => {
             }
         }
         expect(lied).toBe(true);
+    });
+});
+
+describe("asking someone to throw a comp", () => {
+    it("a favour: friends and allies say yes more (an ally most of all for the veto when you're on the block), and you owe them one", () => {
+        const yeses = (rel: number, ally: boolean, onBlock: boolean) => {
+            let n = 0;
+            for (let seed = 0; seed < 200; seed++) {
+                const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+                getById(gs, 3).relationships[0] = rel;
+                getById(gs, 0).relationships[3] = rel;
+                rng().seed(seed);
+                if (askToThrow(gs, emptyLedger(), 0, 3, "veto", onBlock ? [0, 5] : [4, 5], 2, ally, false).good) n++;
+            }
+            return n;
+        };
+        expect(yeses(0.5, true, true)).toBeGreaterThan(yeses(0.5, false, true));
+        expect(yeses(0.5, true, true)).toBeGreaterThan(yeses(0.5, true, false));
+        expect(yeses(-0.5, false, false)).toBeLessThan(20);
+        // nobody on the block throws the veto
+        const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+        expect(askToThrow(gs, emptyLedger(), 0, 3, "veto", [3, 5], 2, true, false).good).toBe(false);
+        // a yes: you owe them safety next week
+        const ledger = emptyLedger();
+        getById(gs, 4).relationships[0] = 0.9;
+        getById(gs, 0).relationships[4] = 0.9;
+        let out = { good: false };
+        for (let seed = 0; seed < 20 && !out.good; seed++) {
+            rng().seed(seed);
+            out = askToThrow(gs, ledger, 0, 4, "hoh", [], 2, true, false);
+        }
+        expect(out.good).toBe(true);
+        expect(ledger.pledges.some((p) => p.kind === "safety" && p.fromId === 0 && p.toId === 4 && p.week === 3)).toBe(true);
+    });
+
+    it("a bot that said yes throws that comp (when the player's in it)", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        const comp = require("./comps").ALL_COMPS[0];
+        const everyone = [0, 1, 2, 3].map((id) => controller.player(id));
+        controller.state.week.throws = [{ botId: 3, forId: 0, role: "veto" }];
+        let threw = 0;
+        for (let seed = 0; seed < 40; seed++) {
+            const entries = (controller as any).botPlayers(comp, everyone, seed, "veto");
+            if (entries.find((e: any) => e.id === 3).threw) threw++;
+            expect(entries.find((e: any) => e.id === 3)).toBeDefined();
+        }
+        expect(threw).toBeGreaterThan(25);
+        // not the HoH comp: that wasn't asked
+        const hoh = (controller as any).botPlayers(comp, everyone, 1, "hoh").find((e: any) => e.id === 3);
+        expect(hoh).toBeDefined();
+    });
+});
+
+describe("word from an ally", () => {
+    it("carries more weight: bots believe their alliance members more, and allies lie to you less", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        const ledger = emptyLedger();
+        const before = belief(ledger, 3, 0);
+        const gs = new MutableGameState(controller.gameState);
+        createAlliance(gs, controller.state.book, [0, 3], "Pair");
+        controller.state.gameState = new GameState(gs);
+        expect(belief(ledger, 3, 0)).toBeGreaterThan(before + 0.2);
+        expect(belief(ledger, 4, 0)).toBe(before); // not an ally: as before
+        // asked how they'll vote, an ally that's voting you out lies far less
+        const lies = (mult: number) => {
+            let n = 0;
+            for (let seed = 0; seed < 300; seed++) {
+                rng().seed(seed);
+                if (answerVoteQuestion(new MutableGameState(controller.gameState), 0, 3, 0, [0, 5], mult).lied) n++;
+            }
+            return n;
+        };
+        expect(lies(0.4)).toBeLessThan(lies(1) * 0.6);
     });
 });
 

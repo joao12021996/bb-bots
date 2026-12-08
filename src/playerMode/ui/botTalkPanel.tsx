@@ -75,6 +75,7 @@ export function BotTalkPanel(props: {
     // (only alliances that agreed to bring them in: see the alliance meeting)
     const joinable = controller.alliancesOf(me.id).filter((a) => !a.memberIds.includes(botId) && controller.inviteAgreed(a.id, botId));
     const name = (id: number) => controller.player(id).name;
+    const throwRole = controller.throwRole(); // a comp coming up that they could throw for you
     // talking takes an action (once a block); then say all you want, for as long as they'll listen
     const started = controller.talkStarted(me.id, botId);
     const over = controller.talkOver(me.id, botId); // they ended it: nothing more to say this block
@@ -322,6 +323,22 @@ export function BotTalkPanel(props: {
                         onClick={() => doAction("Keep the nominations the same, okay? Don't use the veto.", { kind: "vetoCase", botId, keep: true })}
                     >
                         🏅 Ask them not to use the veto
+                    </button>
+                )}
+                {throwRole && !(throwRole === "veto" && nomineeIds.includes(botId)) && (
+                    <button
+                        type="button"
+                        className={chip("success")}
+                        onClick={() =>
+                            doAction(
+                                throwRole === "hoh"
+                                    ? "Could you throw the HoH comp for me? I'd owe you one."
+                                    : "If you play in the veto, could you throw it for me? I'd owe you one.",
+                                { kind: "throwAsk", botId }
+                            )
+                        }
+                    >
+                        🏳️ Ask them to throw the {throwRole === "hoh" ? "HoH comp" : "veto"} for you
                     </button>
                 )}
                 {campaign &&

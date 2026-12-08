@@ -255,6 +255,39 @@ export function askForVote(gs: MutableGameState, ledger: Ledger, actorId: number
     return { text: `${bot.name} is with you: they'll vote out ${target.name}.`, good: true };
 }
 
+// "Throw the next comp for me": a favour, so a yes means the asker owes them safety next week. Friends and allies
+// are likelier to say yes, and an ally most of all when the asker's on the block and it's the veto (whoever wins it
+// can come off the block, and the ally's safe either way). Nobody on the block throws the veto, and bots in danger
+// don't throw the HoH. `role`: the comp it's for.
+export function askToThrow(
+    gs: MutableGameState,
+    ledger: Ledger,
+    actorId: number,
+    botId: number,
+    role: "hoh" | "veto",
+    nomineeIds: number[],
+    week: number,
+    ally: boolean,
+    inDanger: boolean
+): SocialOutcome {
+    const bot = getById(gs, botId);
+    const actor = getById(gs, actorId);
+    const comp = role === "veto" ? "the veto" : "the HoH comp";
+    if (role === "veto" && nomineeIds.includes(botId)) return { text: `${bot.name} is on the block: they're not throwing ${comp}.`, good: false };
+    let base = 0.1 + 0.6 * (bot.relationships[actorId] ?? 0) + (ally ? 0.25 : 0);
+    if (role === "veto" && ally && nomineeIds.includes(actorId)) base += 0.25; // the veto lets them save themselves
+    if (inDanger) base -= 0.3;
+    const p = clamp(base * socialFactor(actor) * belief(ledger, botId, actorId), 0.03, 0.85);
+    if (rand() >= p) {
+        shiftRelationship(gs, actorId, botId, -0.02);
+        return { text: `${bot.name} wants to win ${comp} themselves.`, good: false };
+    }
+    // the favour: safety next week, if the asker wins HoH
+    pledge(ledger, "safety", actorId, botId, week + 1);
+    shiftRelationship(gs, actorId, botId, 0.02);
+    return { text: `${bot.name} will throw ${comp} for you. You owe them one: they're safe if you win HoH next week.`, good: true };
+}
+
 // Bots approach players with deals: final-two offers from close friends, and nominees asking for votes.
 export function botDealApproaches(
     gs: MutableGameState,
