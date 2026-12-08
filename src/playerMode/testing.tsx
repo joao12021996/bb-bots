@@ -144,6 +144,8 @@ export function answer(controller: PlayerModeController, p: Prompt, strategy: St
         const win = humansWin === "random" ? random() < 0.5 : humansWin;
         // endurance comps are scored in seconds lasted, and anything past the comp's limit is caught as cheating
         if (p.comp.kind === "endurance") p.onScore(win ? p.comp.maxSeconds : 0);
+        // a comp settled from everyone's hand-ins (Guess the Number): the best and worst there are
+        else if (p.comp.settle) p.onScore(p.comp.botScore(win ? 99 : -99, { gameState: controller.gameState, history: controller.state.history }));
         else p.onScore(win ? 1e9 : -1e9);
     } else if (p.kind === "compResults") {
         p.onDone(rankResults(p.results, controller.state.humanIds)[0].id);

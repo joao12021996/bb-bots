@@ -683,34 +683,38 @@ describe("after each round: your answer, everyone else's, then the right one", (
         }
     });
 
-    it("Guess the Number: right guesses stay hidden until half the field has them; down to three, the first wins; never a tiebreaker", async () => {
+    it("Guess the Number: the first to get each number is through; half the field plus one go through each round; down to one winner", async () => {
         const { encodeTurns, decodeTurns, settleGuesses, formatGuess, throughCount } = require("./guessTheNumber");
         const { randInt } = require("./random");
-        expect(decodeTurns(encodeTurns([2, 1, 3])).slice(0, 4)).toEqual([2, 1, 3, 31]);
-        expect([2, 3, 4, 5, 6, 9, 10, 11, 12, 16].map(throughCount)).toEqual([1, 1, 2, 3, 3, 5, 4, 5, 5, 7]);
-        // 4 in it: 2 needed, and 3 get it by guess 2, so 3 go through; then 3 left, the first to get it wins
+        expect(decodeTurns(encodeTurns([2, 1, 3]))).toEqual([2, 1, 3]);
+        expect([2, 3, 4, 5, 6, 9, 10, 11, 16].map(throughCount)).toEqual([1, 2, 3, 3, 4, 5, 6, 6, 9]);
+        // four in it, three go through: numbers 1-3 go to HG2, HG3, HG1 (HG4 out); then three in it, two go through
+        // (HG1, HG2; HG3 out); then the last two, and HG2 gets it first
         const settled = settleGuesses([
-            { id: 1, score: encodeTurns([2, 4]) },
-            { id: 2, score: encodeTurns([2, 2]) },
-            { id: 3, score: encodeTurns([1, 3]) },
-            { id: 4, score: encodeTurns([3, 1]) },
+            { id: 1, score: encodeTurns([2, 2, 1, 1, 4]) },
+            { id: 2, score: encodeTurns([1, 2, 1, 1]) },
+            { id: 3, score: encodeTurns([3, 1, 3, 2]) },
+            { id: 4, score: encodeTurns([4, 3, 2]) },
         ]);
-        expect(formatGuess(settled[4])).toBe("out on number 1");
-        expect(formatGuess(settled[1])).toBe("out on number 2");
-        expect(formatGuess(settled[3])).toBe("out on number 2");
         expect(formatGuess(settled[2])).toBe("🏆 last one standing");
-        // a tie on the same guess is just another number
+        expect(formatGuess(settled[1])).toBe("out in round 3");
+        expect(formatGuess(settled[3])).toBe("out in round 2");
+        expect(formatGuess(settled[4])).toBe("out in round 1");
+        // two on the same guess with room for both: both through
+        const both = settleGuesses([
+            { id: 1, score: encodeTurns([1, 3]) },
+            { id: 2, score: encodeTurns([1, 1]) },
+            { id: 3, score: encodeTurns([2]) },
+        ]);
+        expect(formatGuess(both[3])).toBe("out in round 1");
+        expect(formatGuess(both[2])).toBe("🏆 last one standing");
+        // two on the same guess with one spot: just they go again
         const tied = settleGuesses([
             { id: 1, score: encodeTurns([2, 3]) },
             { id: 2, score: encodeTurns([2, 1]) },
         ]);
         expect(formatGuess(tied[2])).toBe("🏆 last one standing");
-        // level on every number (or nobody ever got it): still one winner, never a tiebreaker
-        const level = settleGuesses([
-            { id: 1, score: encodeTurns(Array(10).fill(3)) },
-            { id: 2, score: encodeTurns(Array(10).fill(3)) },
-        ]);
-        expect([level[1], level[2]].filter((x) => formatGuess(x) === "🏆 last one standing")).toHaveLength(1);
+        // nobody ever got it: still one winner
         const nobody = settleGuesses([
             { id: 1, score: encodeTurns([]) },
             { id: 2, score: encodeTurns([]) },
@@ -728,58 +732,46 @@ describe("after each round: your answer, everyone else's, then the right one", (
             };
             const board = (m: any, who: string) => m.answers().find((row: string) => row.startsWith(`${who}: `));
 
-            // three in it: the first to get it wins
-            const m = await mount("guess-the-number", 7, [encodeTurns([2]), encodeTurns([3])]);
+            // three in it, two go through: someone else gets the first number, the player the second; then the last
+            // two, and the other gets it first
+            const m = await mount("guess-the-number", 7, [encodeTurns([2, 1]), encodeTurns([3, 3])]);
             const [a, b] = m.opponents.map((o) => o.hg.name);
-            expect(m.container.textContent).toContain("The first to get it wins");
+            expect(m.container.textContent).toContain("2 more spots this round");
             await type(m, wrong(secrets[0]));
             expect(m.answers()).toHaveLength(3);
             expect(board(m, "You")).toMatch(/^You: \d+ (⬆️|⬇️)$/);
             expect(m.container.textContent).toContain("Nobody's got it yet");
             await m.click("Next guess");
-            expect(m.container.textContent).not.toContain("It's between");
             await type(m, wrong(secrets[0]));
             expect(board(m, a)).toBe(`${a}: ${secrets[0]} ✅`);
-            expect(board(m, b)).not.toContain("✅");
-            expect(m.container.textContent).toContain("You're out");
+            expect(m.container.textContent).toContain(`${a} got it: ${secrets[0]}. Through.`);
+            await m.click("Next number");
+            expect(m.container.textContent).toContain(`Guessing: you and ${b}`);
+            await type(m, String(secrets[1]));
+            expect(m.container.textContent).toContain("You're through to the next round");
+            expect(m.container.textContent).toContain("That's the round");
+            await m.click("Next number");
+            expect(m.container.textContent).toContain("Last two: the first to get it wins");
+            await type(m, wrong(secrets[2]));
+            expect(m.container.textContent).toContain(`${a} got it: ${secrets[2]}, and wins`);
             await m.click("See how I did");
-            expect(m.finished).toEqual([encodeTurns([])]);
+            expect(m.finished).toEqual([encodeTurns([3, 1, 2])]);
             m.done();
 
-            // four in it: the player gets it first, locked in and hidden; once a second has it, those two go
-            // through and the other two are out; then two left, and the player gets it first
-            const w = await mount("guess-the-number", 7, [encodeTurns([2, 2]), encodeTurns([3, 1]), encodeTurns([4, 1])]);
+            // four in it, three go through: the player gets the first number and waits while the others play theirs
+            const w = await mount("guess-the-number", 7, [encodeTurns([2, 1, 2]), encodeTurns([3, 2, 1]), encodeTurns([4, 3, 2])]);
             const [a2, b2, c2] = w.opponents.map((o) => o.hg.name);
-            expect(w.container.textContent).toContain("Once 2 of you get it, the rest are out");
             await type(w, String(secrets[0]));
-            expect(board(w, "You")).toBe("You: 🤫");
-            expect(w.container.textContent).toContain("1 of the 2 needed has got it");
-            await w.click("Next guess");
-            expect(w.container.textContent).toContain("You've got it");
-            await w.click("Next guesses");
-            expect(board(w, "You")).toBe(`You: ${secrets[0]} ✅`);
-            expect(board(w, a2)).toBe(`${a2}: ${secrets[0]} ✅`);
-            expect(board(w, b2)).not.toContain("✅");
-            expect(board(w, c2)).not.toContain("✅");
-            await w.click("Next number");
-            expect(w.container.textContent).toContain(`Still in: you and ${a2}`);
-            await type(w, String(secrets[1]));
-            expect(w.container.textContent).toContain("last one standing");
-            await w.click("See how I did");
-            expect(w.finished).toEqual([encodeTurns([1, 1])]);
+            expect(w.container.textContent).toContain("You're through to the next round");
+            await w.click("Wait for the others");
+            expect(w.container.textContent).toContain("You're through. Waiting for the others");
+            expect(w.container.textContent).toContain(`Number 2: ${a2} got it on guess 1: through.`);
+            expect(w.container.textContent).toContain(`Number 3: ${b2} got it on guess 1: through.`);
+            expect(w.container.textContent).not.toContain(`${c2} got it`);
+            expect(w.container.textContent).toContain(`Round 2: You, ${a2}, ${b2}. 2 go through.`);
+            await w.click("Next round");
+            expect(w.container.textContent).toContain("Round 2 · Number 4, guess 1");
             w.done();
-
-            // three in it, and two get it on the same guess: no tiebreaker, just another number
-            const t = await mount("guess-the-number", 7, [encodeTurns([1, 2]), encodeTurns([5, 5])]);
-            const [a3] = t.opponents.map((o) => o.hg.name);
-            await type(t, String(secrets[0]));
-            expect(t.container.textContent).toContain(`Through to a new number: You, ${a3}`);
-            await t.click("Next number");
-            await type(t, wrong(secrets[1]));
-            await t.click("Next guess");
-            await type(t, wrong(secrets[1]));
-            expect(t.container.textContent).toContain("You're out");
-            t.done();
         } finally {
             jest.useRealTimers();
         }
