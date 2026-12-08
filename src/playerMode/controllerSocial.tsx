@@ -667,9 +667,20 @@ export abstract class ControllerSocial extends ControllerComps {
         return block.length > 0 ? block : undefined;
     }
 
+    // Before the veto ceremony, everyone on the block is in this alliance: it doesn't pick a target, it goes all out
+    // to win the veto and pull one of its own off (a member who wins it uses it on one of them: see botVeto).
+    public allianceGoesForVeto(a: Alliance): boolean {
+        const s = this.state;
+        if (s.step !== Step.SocialAfternoon && s.step !== Step.SocialVeto) return false;
+        const noms = (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted);
+        return noms.length > 0 && noms.every((id) => a.memberIds.includes(id)) && aliveMembers(this.gameState, a).some((m) => !noms.includes(m.id));
+    }
+
     // Every member left in the alliance is on the block, or everyone on the block is in the alliance: any target
-    // would be one of their own, so it doesn't pick one. It's every member for themselves this week.
+    // would be one of their own, so it doesn't pick one. Before the veto ceremony, that's the alliance going for
+    // the veto (see allianceGoesForVeto); after it, it's every member for themselves.
     public allianceStandsDown(a: Alliance): boolean {
+        if (this.allianceGoesForVeto(a)) return true;
         const block = this.targetBlock();
         const members = aliveMembers(this.gameState, a);
         if (!block || members.length === 0) return false;

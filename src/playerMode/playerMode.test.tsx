@@ -2960,7 +2960,7 @@ describe("alliances and the block", () => {
         expect(joined).toBe(true);
     });
 
-    it("after the veto, alliance targets come from the block, even if that means one of their own", () => {
+    it("after the veto, alliance targets come from the block, but never one of their own", () => {
         const { botSuggestion, holdMeeting } = require("./social/alliances");
         const gs = house();
         const book = emptyBook();
@@ -2970,8 +2970,12 @@ describe("alliances and the block", () => {
         // after it, HG2 and HG5 are on the block: HG1 goes after HG5 (not an ally), whoever else they dislike
         getById(gs, 1).relationships[4] = -0.9;
         expect(botSuggestion(gs, a, 1, [2, 5])).toBe(5);
-        // both nominees are allies: one of them it is
-        expect([2, 3]).toContain(botSuggestion(gs, a, 1, [2, 3]));
+        // even an ally they can't stand: turning on an ally isn't done in front of the alliance
+        getById(gs, 1).relationships[2] = -0.9;
+        getById(gs, 1).relationships[5] = 0.9;
+        expect(botSuggestion(gs, a, 1, [2, 5])).toBe(5);
+        // both nominees are allies: nobody
+        expect(botSuggestion(gs, a, 1, [2, 3])).toBeNull();
         // a nominee suggests the other nominee
         expect(botSuggestion(gs, a, 2, [2, 5])).toBe(5);
         seedRng("meeting");
@@ -3513,6 +3517,26 @@ describe("veto and alliance rules", () => {
         const a = createAlliance(gs, c.state.book, [...noms, off.id], "Whole Block");
         c.state.gameState = new GameState(gs);
         expect(c.allianceStandsDown(a)).toBe(true);
+    });
+
+    it("before the veto, an alliance with everyone on the block in it goes for the veto, and a member who wins it saves one", () => {
+        const c = playUntil(8, (x) => x.state.step === Step.SocialAfternoon && (x.state.week.nomineeIds || []).length > 0);
+        expect(c.state.step).toBe(Step.SocialAfternoon);
+        const noms = c.state.week.nomineeIds!;
+        const off = c.gameState.houseguests.find((h) => !h.isEvicted && !noms.includes(h.id) && h.id !== c.state.week.hohId)!;
+        const gs = new MutableGameState(c.gameState);
+        const a = createAlliance(gs, c.state.book, [...noms, off.id], "Veto Or Bust");
+        c.state.gameState = new GameState(gs);
+        expect(c.allianceGoesForVeto(a)).toBe(true);
+        expect(c.allianceStandsDown(a)).toBe(true);
+        const other = createAlliance(gs, c.state.book, [noms[0], off.id], "Half The Block");
+        expect(c.allianceGoesForVeto(other)).toBe(false);
+        // the member off the block wins the veto: they use it on one of their allies, even ones they don't like
+        const { botVeto } = require("./social/alliances");
+        noms.forEach((id) => (getById(gs, off.id).relationships[id] = -0.8));
+        const pov = getById(gs, off.id);
+        const result = botVeto(new GameState(gs), c.state.book, pov, noms.map((id) => getById(gs, id)), c.state.week.hohId!, []);
+        expect(noms).toContain(result.decision && result.decision.id);
     });
 });
 

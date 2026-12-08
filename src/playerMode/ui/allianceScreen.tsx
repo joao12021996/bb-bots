@@ -75,11 +75,11 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
 
     const members = aliveMembers(gs, a);
     const outsiders = nonEvictedHouseguests(gs).filter((hg) => !a.memberIds.includes(hg.id));
-    // after the veto, the target has to be on the block, even if that's one of your own
+    // after the veto, the target has to be on the block, and not one of your own: turning on an ally is done in private
     const block = controller.targetBlock();
     const exclude = controller.targetExclude(); // the new HoH can't be nominated
     const targetOptions = block
-        ? block.filter((id) => id !== me.id).map((id) => controller.player(id))
+        ? block.filter((id) => id !== me.id && !a.memberIds.includes(id)).map((id) => controller.player(id))
         : outsiders.filter((hg) => !exclude.includes(hg.id));
     const chem = chemistryLabel(a.chemistry);
     const myPick = a.suggestions[me.id];
@@ -225,6 +225,12 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                             />
                         )}
                     </div>
+                ) : controller.allianceGoesForVeto(a) ? (
+                    <Subtle>
+                        {(controller.state.week.nomineeIds || []).map((id) => controller.player(id).name).join(" and ")}{" "}
+                        {(controller.state.week.nomineeIds || []).length === 1 ? "is" : "are"} on the block, all from {a.name}. No target this week: the
+                        alliance is going all out to win the veto and pull one of its own off.
+                    </Subtle>
                 ) : controller.allianceStandsDown(a) ? (
                     <Subtle>
                         {members.length === 2 ? "You're both" : "Every one of you is"} on the block, so there's nobody for {a.name} to go after.

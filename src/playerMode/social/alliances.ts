@@ -226,16 +226,17 @@ export function loyalty(gs: GameState, book: AllianceBook, botId: number, allyId
 }
 
 // Who a bot wants the alliance to go after: the top of its hit list, outside the alliance.
-// After the veto, `block` is the nominees: the target has to be one of them, even an alliance member if
-// that's who's left. A bot on the block suggests someone else on it.
+// After the veto, `block` is the nominees: the target has to be one of them. A bot on the block suggests someone
+// else on it. Never one of the alliance's own: putting an ally forward in front of the alliance is a betrayal
+// done out loud, and a bot that turns on an ally does it in private (its vote, a word to the HoH).
 export function botSuggestion(gs: GameState, a: Alliance, botId: number, block?: number[], exclude: number[] = []): number | null {
     const bot = getById(gs, botId);
     if (block && block.length > 0) {
-        const options = block.filter((id) => id !== botId && getById(gs, id) && !getById(gs, id).isEvicted);
+        const options = blockOptions(gs, a, block, (id) => id !== botId);
         if (options.length === 0) return null;
-        // the nominee they like least, with allies a last resort. The plan already agreed (plan B, if it kicked in) holds.
+        // the nominee they like least. The plan already agreed (plan B, if it kicked in) holds.
         const planned = (id: number) => a.target === id && a.targetWeek === gs.phase;
-        const cost = (id: number) => bot.relationships[id] + (a.memberIds.includes(id) ? 0.6 : 0) - (planned(id) ? 0.5 : 0);
+        const cost = (id: number) => bot.relationships[id] - (planned(id) ? 0.5 : 0);
         return [...options].sort((x, y) => cost(x) - cost(y))[0];
     }
     const entry = bot.hitList.find(
@@ -244,15 +245,19 @@ export function botSuggestion(gs: GameState, a: Alliance, botId: number, block?:
     return entry ? entry.id : null;
 }
 
+// Who on the block an alliance can go after: anyone still in who isn't one of its own.
+function blockOptions(gs: GameState, a: Alliance, block: number[], ok: (id: number) => boolean): number[] {
+    return block.filter((id) => ok(id) && !a.memberIds.includes(id) && getById(gs, id) && !getById(gs, id).isEvicted);
+}
+
 // A bot's plan B: the next name on its hit list (outside the alliance), or after the veto, whoever else is on the block.
 export function botBackup(gs: GameState, a: Alliance, botId: number, primary: number | null, block?: number[], exclude: number[] = []): number | null {
     const bot = getById(gs, botId);
     const ok = (id: number) => id !== botId && id !== primary && !exclude.includes(id) && getById(gs, id) && !getById(gs, id).isEvicted;
     if (block && block.length > 0) {
-        const options = block.filter(ok);
+        const options = blockOptions(gs, a, block, ok);
         if (options.length === 0) return null;
-        const cost = (id: number) => bot.relationships[id] + (a.memberIds.includes(id) ? 0.6 : 0);
-        return [...options].sort((x, y) => cost(x) - cost(y))[0];
+        return [...options].sort((x, y) => bot.relationships[x] - bot.relationships[y])[0];
     }
     const entry = bot.hitList.find((e) => ok(e.id) && !a.memberIds.includes(e.id));
     return entry ? entry.id : null;
@@ -600,6 +605,12 @@ export function botVeto(
     const renomOptions = gs.remainingPlayers - immune.length - noms.length - 1; // minus the veto holder
     if (renomOptions < 1) return base;
     const allies = alliesOf(book, pov.id);
+    // every nominee is in one of the veto holder's alliances: that's what the alliance was playing for, so it saves one
+    const united = book.alliances.some((a) => a.memberIds.includes(pov.id) && noms.every((n) => a.memberIds.includes(n.id)));
+    if (united && noms.length > 0) {
+        const pick = [...noms].sort((x, y) => pov.relationships[y.id] - pov.relationships[x.id])[0];
+        return { decision: pick, reason: `${pick.name} is my ally, and our alliance was all on the block.` };
+    }
     const ally = noms
         .filter((n) => allies.has(n.id))
         .sort((x, y) => pov.relationships[y.id] - pov.relationships[x.id])
