@@ -1615,7 +1615,9 @@ describe("memory duel", () => {
         results.forEach((l) => {
             const [, w, x] = l.match(/, (\d+) pairs to (\d+)/)!;
             expect(+w + +x).toBe(DUEL_PAIRS);
-            expect(+w).toBeGreaterThan(+x);
+            // a tie goes to whoever found the last pair
+            expect(+w).toBeGreaterThanOrEqual(+x);
+            if (+w === +x) expect(l).toContain("with the last pair");
         });
         // the player turned cards over one at a time, and saw who won each of their duels
         const flips = duels.filter((d) => d.onFlip);

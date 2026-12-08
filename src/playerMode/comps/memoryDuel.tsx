@@ -9,11 +9,11 @@ import { sample, seededRand, shuffled } from "./random";
 // The winner stays on to face the next challenger; the loser is out. The last one standing wins.
 
 export const MEMORY_DUEL_ID = "memory-duel";
-export const DUEL_PAIRS = 7; // an odd number of pairs: a duel can't end in a tie
+export const DUEL_PAIRS = 12; // 24 cards: 3 rows of 8. A tie goes to whoever found the last pair
 
 export const MEMORY_DUEL_RULES =
     "🃏 Memory Duel! Everyone faces off one on one, at Concentration. Take turns turning over cards, one at a time, two a turn: " +
-    `find a pair and it's yours, and you go again. Miss, and they turn back over. Most of the ${DUEL_PAIRS} pairs wins the duel. ` +
+    `find a pair and it's yours, and you go again. Miss, and they turn back over. Most of the ${DUEL_PAIRS} pairs wins the duel (a tie goes to whoever found the last pair). ` +
     "The winner stays on to face the next challenger; the loser is out. Watch your rival's cards too: the last one standing wins.";
 
 const FACES = ["🍕", "🎸", "👑", "🔑", "🐍", "💎", "🎲", "🧸", "🍩", "🚀", "🌵", "🎩", "🦩", "🍉"];
@@ -121,13 +121,17 @@ export function MemoryDuelBoard(props: {
         setSent(true);
         props.onFlip!(i);
     };
-    const winner = over ? [...players].sort((a, b) => (props.scores[b.id] || 0) - (props.scores[a.id] || 0))[0] : null;
+    // the duel's over: the one it's handed to won it (the most pairs, or in a tie, the last pair)
+    const winner = over ? actor : null;
     let status: string;
     if (replaying)
         status = `${byId(replaying.by).name} turned over ${replaying.cards.map((c) => deck[c]).join(" and ")}${
             replaying.cards.length < 2 ? "." : isPair(deck, replaying) ? ": a pair!" : ": no match."
         }`;
-    else if (winner) status = `${winner.name} wins the duel, ${props.scores[winner.id] || 0} pairs to ${DUEL_PAIRS - (props.scores[winner.id] || 0)}!`;
+    else if (winner) {
+        const got = props.scores[winner.id] || 0;
+        status = `${winner.name} wins the duel, ${got} pairs to ${DUEL_PAIRS - got}${got * 2 === DUEL_PAIRS ? ", with the last pair" : ""}!`;
+    }
     else if (canFlip)
         status =
             open.length === 0

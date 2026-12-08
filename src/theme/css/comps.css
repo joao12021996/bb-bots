@@ -81,9 +81,9 @@
 }
 .bbb-duel-cards {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 0.5rem;
-    max-width: 640px;
+    max-width: 720px;
     margin: 0 auto;
 }
 @media (max-width: 560px) {

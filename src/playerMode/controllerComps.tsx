@@ -926,11 +926,12 @@ export abstract class ControllerComps extends ControllerCore {
             });
 
             const end = () => {
-                const [w, l] = scores[a] > scores[b] ? [a, b] : [b, a];
+                // a tie goes to whoever found the last pair (the board's cleared on their turn)
+                const [w, l] = scores[a] > scores[b] || (scores[a] === scores[b] && actor === a) ? [a, b] : [b, a];
                 wins[w]++;
                 out.push(l);
                 champ = w;
-                lines.push(`🃏 ${name(w)} beat ${name(l)}, ${scores[w]} pairs to ${scores[l]}. ${name(l)} is out!`);
+                lines.push(`🃏 ${name(w)} beat ${name(l)}, ${scores[w]} pairs to ${scores[l]}${scores[w] === scores[l] ? ", with the last pair" : ""}. ${name(l)} is out!`);
                 const onward = () => {
                     if (next >= queue.length) return finish();
                     const challenger = queue[next++];
