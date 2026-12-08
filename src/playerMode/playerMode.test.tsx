@@ -8,7 +8,7 @@ import { actorOf } from "./controllerTypes";
 import { botPercentile, compLuck, luckyComp } from "./comps/botScores";
 import { cartoonCast, cartoonURL, statRoll, decodeLook, encodeLook, lookDistance, lookFromURL, lookOf, randomLook } from "../cartoon/cartoon";
 import { botSocialTime, performSocialAction, SocialMemory } from "./social/socialActions";
-import { Alliance, allianceVote, betray, botNominate, createAlliance, emptyBook, holdMeeting, overhearMeeting } from "./social/alliances";
+import { Alliance, allianceVote, betray, leaveAlliance, botNominate, createAlliance, emptyBook, holdMeeting, overhearMeeting } from "./social/alliances";
 import { openHohRoom, pComesUp, visitBotHoh } from "./social/hohRoom";
 import { bestReason, reasonFit } from "./social/pitch";
 import { botPawnTalk, NOMINATION_HIT, nominationHit, settlePawnTalk, tellPawn } from "./social/pawnTalk";
@@ -1272,6 +1272,31 @@ describe("pawn talk", () => {
             }
         }
         expect(lied).toBe(true);
+    });
+});
+
+describe("leaving an alliance, then nominating one of its members", () => {
+    it("turns them from friend to enemy, and the rest of the old alliance takes it badly", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        const gs = new MutableGameState(controller.gameState);
+        const a = createAlliance(gs, controller.state.book, [0, 3, 4], "Night Owls");
+        [3, 4].forEach((m) => {
+            getById(gs, m).relationships[0] = 0.5;
+            getById(gs, 0).relationships[m] = 0.5;
+        });
+        controller.state.gameState = new GameState(gs);
+        const out = (controller as any).mutate((g: MutableGameState) => leaveAlliance(g, controller.state.book, a, 0));
+        expect(out.text).toContain("You left Night Owls");
+        const friendly = controller.player(3).relationships[0];
+        expect(friendly).toBeGreaterThan(0.25); // still friendly after just leaving
+        const before4 = controller.player(4).relationships[0];
+        controller.state.week.hohId = 0;
+        (controller as any).afterNomination(0, [3, 5], Step.SocialAfternoon);
+        expect(controller.player(3).relationships[0]).toBeLessThanOrEqual(-0.6); // an enemy now
+        expect(controller.player(4).relationships[0]).toBeLessThan(before4 - 0.1);
+        expect(controller.state.socialLog.join(" ")).toContain("walked out on Night Owls, then put HG3 on the block");
+        // someone they were never in an alliance with: nothing special
+        expect(controller.player(5).relationships[0]).toBeGreaterThan(-0.6);
     });
 });
 

@@ -27,7 +27,7 @@ import { compById, finaleComps, pickQuickComp } from "./comps";
 import { seededRand } from "./comps/random";
 import { botVetoPick, compRecord, DrawEvent, drawLine } from "./comps/vetoDraw";
 import { shiftRelationship, SocialMemory } from "./social/socialActions";
-import { aliveMembers, botNominate, botSuggestion, botVeto, emptyBook, holdMeeting, pruneAlliances } from "./social/alliances";
+import { aliveMembers, botNominate, botSuggestion, botVeto, betrayedAfterLeaving, emptyBook, holdMeeting, pruneAlliances, walkedOutOn } from "./social/alliances";
 import {
     answerVisitor,
     Deal,
@@ -595,6 +595,19 @@ export class PlayerModeController extends ControllerHouse {
         const s = this.state;
         const week = s.week;
         this.checkPacts(hohId, newNomineeIds);
+        // left an alliance, then nominated one of its members: that's a betrayal (one they're still in: see backstab)
+        // (a secret HoH week: nobody knows who did it)
+        const exes = (week.secretHoh ? [] : walkedOutOn(this.book, hohId, this.gameState.phase)).filter(
+            (x) => newNomineeIds.includes(x.memberId) && !this.allyIds(hohId).includes(x.memberId)
+        );
+        exes
+            .filter((x, i) => exes.findIndex((y) => y.memberId === x.memberId) === i)
+            .forEach((x) => {
+                const text = this.mutate((gs) => betrayedAfterLeaving(gs, this.book, hohId, x.memberId, x.name));
+                this.logMove("backstab", hohId, x.memberId, `${this.player(hohId).name} left ${x.name} and nominated ${this.player(x.memberId).name}`, 3);
+                this.tell([x.memberId], text);
+                s.socialLog.push(text);
+            });
         if (week.secretHoh) return next;
         const owing = this.repayPawnFavors(hohId, newNomineeIds);
         if (this.isHuman({ id: hohId })) {

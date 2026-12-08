@@ -3,7 +3,7 @@ import { GoldenVeto } from "../../components/episode/veto/veto";
 import { castEvictionVote, HouseguestWithLogic } from "../../utils/ai/aiApi";
 import { rng } from "../../utils";
 import { listNames } from "../../utils/listStrings";
-import { shiftRelationship, socialFactor } from "./relationships";
+import { setRelationship, shiftRelationship, socialFactor } from "./relationships";
 
 // Alliances: named groups of houseguests (bots and players) who agree on targets and protect each other.
 // Chemistry (0 to 1) is how well the alliance gets along. It rises when the alliance agrees on a target
@@ -28,6 +28,32 @@ export interface Alliance {
 export interface AllianceBook {
     alliances: Alliance[];
     nextId: number;
+    // players who walked out on an alliance: who was in it, and when (putting one of them on the block soon after is
+    // a betrayal)
+    left?: { leaverId: number; memberIds: number[]; name: string; week: number }[];
+}
+
+// How long after leaving an alliance its members still count it a betrayal to be put on the block by the one who left.
+export const LEFT_GRUDGE_WEEKS = 3;
+
+// The houseguests `id` walked out on an alliance with, recently enough that nominating them is a betrayal.
+export function walkedOutOn(book: AllianceBook, id: number, week: number): { memberId: number; name: string }[] {
+    return (book.left || [])
+        .filter((l) => l.leaverId === id && week - l.week <= LEFT_GRUDGE_WEEKS)
+        .flatMap((l) => l.memberIds.filter((m) => m !== id).map((memberId) => ({ memberId, name: l.name })));
+}
+
+// They left the alliance, then put `victimId` (one of its members) on the block: friends no more. The rest of the old
+// alliance takes it badly too.
+export function betrayedAfterLeaving(gs: MutableGameState, book: AllianceBook, leaverId: number, victimId: number, name: string): string {
+    const now = getById(gs, victimId).relationships[leaverId] ?? 0;
+    setRelationship(gs, leaverId, victimId, Math.min(now, -0.65));
+    (book.left || [])
+        .filter((l) => l.leaverId === leaverId && l.memberIds.includes(victimId))
+        .flatMap((l) => l.memberIds)
+        .filter((m) => m !== leaverId && m !== victimId && !getById(gs, m).isEvicted)
+        .forEach((m) => shiftRelationship(gs, m, leaverId, -0.15));
+    return `🔪 ${getById(gs, leaverId).name} walked out on ${name}, then put ${getById(gs, victimId).name} on the block. That's a betrayal.`;
 }
 
 export function emptyBook(): AllianceBook {
@@ -813,6 +839,7 @@ export function proposeMerge(gs: MutableGameState, book: AllianceBook, humanId: 
 
 // A player walks away from an alliance. No hard feelings? Some.
 export function leaveAlliance(gs: MutableGameState, book: AllianceBook, a: Alliance, humanId: number): MoveOutcome {
+    book.left = [...(book.left || []), { leaverId: humanId, memberIds: [...a.memberIds], name: a.name, week: gs.phase }];
     a.memberIds.filter((m) => m !== humanId).forEach((m) => shiftRelationship(gs, m, humanId, -0.08));
     a.memberIds = a.memberIds.filter((m) => m !== humanId);
     a.chemistry = clamp(a.chemistry - 0.1, 0, 1);
