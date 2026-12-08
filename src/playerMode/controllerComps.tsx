@@ -6,7 +6,7 @@ import { CompRole, THROW_EFFORT, throwChance } from "./comps/throwing";
 import { KNOCKOUT_ID, KNOCKOUT_RULES } from "./comps/knockout";
 import { botPour, botSwaps, claimLine, Pour, STRIKES_OUT, TAINTED_WINE_ID, TAINTED_WINE_RULES } from "./comps/taintedWine";
 import { Sip } from "./comps/wineSip";
-import { pickQuickComp, pickWeeklyComp } from "./comps";
+import { CompLimits, pickQuickComp, pickWeeklyComp } from "./comps";
 import { sample, seededRand } from "./comps/random";
 import { CompResult, LiveScore, settleResults, tiedForFirst } from "./comps/compRunner";
 import { shiftRelationship } from "./social/socialActions";
@@ -94,6 +94,11 @@ export abstract class ControllerComps extends ControllerCore {
         if (real === undefined) return [last, out];
         lines.push(`💤 ${this.player(last).name} was away, with a bot standing in, so they can't win. The win goes to ${this.player(real).name}.`);
         return [real, order.filter((id) => id !== real)];
+    }
+
+    // What who's competing rules out when picking a comp (see CompLimits)
+    protected compLimits(competitors: Houseguest[]): CompLimits {
+        return { noColour: this.haveNotCompeting(competitors), mostlyHuman: this.playingHumans(competitors).length * 2 > competitors.length };
     }
 
     // The players among `hgs` who make their own decisions (evicted ones too: the battle back is for them).
@@ -617,11 +622,11 @@ export abstract class ControllerComps extends ControllerCore {
     protected pickComp(competitors: Houseguest[], hoh: boolean): string {
         return this.compChoice(() => {
             // a Double Eviction night: something quick
-            if (this.state.week.fast) return pickQuickComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.haveNotCompeting(competitors)).id;
+            if (this.state.week.fast) return pickQuickComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.compLimits(competitors)).id;
             if (hoh && this.useKnockout(competitors)) return KNOCKOUT_ID;
             if (this.useTaintedWine(competitors)) return TAINTED_WINE_ID;
             if (this.useMemoryDuel(competitors)) return MEMORY_DUEL_ID;
-            return pickWeeklyComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.haveNotCompeting(competitors)).id;
+            return pickWeeklyComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.compLimits(competitors)).id;
         });
     }
 

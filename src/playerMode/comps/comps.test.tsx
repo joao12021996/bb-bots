@@ -387,6 +387,16 @@ describe("Face Off", () => {
         gs.houseguests.forEach((hg: any, i: number) => (hg.isEvicted = i < Math.ceil(total / 2)));
         expect(FaceOffComp.available(gs, history)).toBe(true);
     });
+
+    it("only comes up when most of those competing are players, not bots", () => {
+        const { pickQuickComp, QUICK_COMPS } = require("./index");
+        const gs = game();
+        gs.houseguests.forEach((hg: any, i: number) => (hg.isEvicted = i < Math.ceil(gs.houseguests.length / 2)));
+        // everything else played already
+        const used = QUICK_COMPS.filter((c: any) => c.id !== "face-off").map((c: any) => c.id);
+        for (let i = 0; i < 20; i++) expect(pickQuickComp(gs, history, used).id).not.toBe("face-off");
+        expect(pickQuickComp(gs, history, used, undefined, { mostlyHuman: true }).id).toBe("face-off");
+    });
 });
 
 describe("ties", () => {
@@ -929,8 +939,8 @@ describe("comps played by colour", () => {
         const colour = WEEKLY_COMPS.filter((c: any) => c.needsColour).map((c: any) => c.id).sort();
         expect(colour).toEqual(["bb-comics", "color-clash", "reaction-lights"]);
         for (let i = 0; i < 60; i++) {
-            expect(pickWeeklyComp(gs, history, [], undefined, true).needsColour).toBeFalsy();
-            expect(pickQuickComp(gs, history, [], undefined, true).needsColour).toBeFalsy();
+            expect(pickWeeklyComp(gs, history, [], undefined, { noColour: true }).needsColour).toBeFalsy();
+            expect(pickQuickComp(gs, history, [], undefined, { noColour: true }).needsColour).toBeFalsy();
         }
         // with no Have-Not in it, they can come up
         const used = WEEKLY_COMPS.filter((c: any) => !c.needsColour).map((c: any) => c.id);

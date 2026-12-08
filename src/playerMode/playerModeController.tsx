@@ -1156,7 +1156,7 @@ export class PlayerModeController extends ControllerHouse {
     protected blockbuster() {
         const s = this.state;
         const noms = s.week.nomineeIds!.map((id) => getById(s.gameState, id));
-        const comp = compById(this.compChoice(() => pickQuickComp(s.gameState, this.compHistory, s.usedComps, this.rules.kinds, this.haveNotCompeting(noms)).id));
+        const comp = compById(this.compChoice(() => pickQuickComp(s.gameState, this.compHistory, s.usedComps, this.rules.kinds, this.compLimits(noms)).id));
         this.runComp("Block Breaker Competition", comp, noms, (winnerId) => {
             const [gs, scene, remaining] = generateBlockbusterScene(s.gameState, noms, winnerId);
             s.gameState = gs;

@@ -83,6 +83,7 @@ export const FaceOffComp: CompDefinition = {
     Component: FaceOff,
     simulate: simulateFaceOff,
     available: faceOffAvailable,
+    needsHumans: true,
     botScore: (p) => Math.round(6 + 38 * p),
     format: (s) => `${s} points`,
 };

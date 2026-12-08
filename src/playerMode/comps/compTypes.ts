@@ -81,6 +81,8 @@ export interface CompDefinition {
     finaleOnly?: boolean; // reserved for the final HoH
     tiebreakOnly?: boolean; // not a weekly comp: Hide the Veto, which breaks ties now
     needsColour?: boolean; // played by colour: never picked while a Have-Not (who sees in greyscale) is competing
+    // played by knowing the other players' faces: only picked when most of those competing are players, not bots
+    needsHumans?: boolean;
     Component: React.ComponentType<CompProps>;
     // A bot plays the same instance the players got (same questions, dice, maze...). `skill` is the bot's
     // performance percentile from its Comp score (0 = worst, 1 = best); `noise` is the bot's own seeded randomness.
