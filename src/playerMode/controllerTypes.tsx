@@ -75,6 +75,8 @@ export interface WeekProgress {
     inviteAsked?: string[]; // "allianceId:candidateId": already put to the alliance this week
     // bots that said yes to throwing a comp for a player this week: the comp, and who for
     throws?: { botId: number; forId: number; role: "hoh" | "veto" }[];
+    // saved with the veto, a bot promised to vote out `targetId` (made a vote pledge once the final nominees are set)
+    voteFavours?: { botId: number; forId: number; targetId: number }[];
     backdoor?: number; // a player HoH's backdoor plan: nominate pawns, and put this houseguest up once the veto's used
     spoke?: number[]; // nominees who have given their eviction-night speech
     wallDeals?: { hohId: number; toId: number }[]; // endurance deals: if `hohId` wins HoH, they owe `toId` safety

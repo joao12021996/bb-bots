@@ -1309,7 +1309,7 @@ describe("a favour for the veto", () => {
             getById(gs, 0).relationships[3] = 0;
             const ledger = emptyLedger();
             rng().seed(seed * 1000003 + 7); // (small seeds all start low)
-            const line = askVetoFavour(gs, ledger, 0, 3, "safety", 2);
+            const line = askVetoFavour(gs, ledger, 0, 3, "safety", 2).text;
             const p = ledger.pledges.find((x) => x.kind === "safety" && x.fromId === 3 && x.toId === 0 && x.week === 3);
             if (p) {
                 promised++;
@@ -1328,6 +1328,29 @@ describe("a favour for the veto", () => {
         const before = getById(gs, 5).relationships[0];
         askVetoFavour(gs, emptyLedger(), 0, 5, "gift", 2);
         expect(getById(gs, 5).relationships[0]).toBeGreaterThan(before + 0.05);
+    });
+
+    it("their vote: once the replacement's named, a promise not to vote out anyone else on the block", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        controller.state.week.hohId = 1;
+        controller.state.week.nomineeIds = [6, 7];
+        controller.state.week.voteFavours = [{ botId: 3, forId: 0, targetId: 6 }];
+        (controller as any).afterNomination(1, [7], Step.SocialCampaign);
+        const ledger = (controller as any).ledger;
+        expect(ledger.pledges.filter((p: any) => p.kind === "vote" && p.fromId === 3).map((p: any) => p.toId)).toEqual([7]);
+        // voting out someone they like is a harder ask
+        const yeses = (likes: number) => {
+            let n = 0;
+            for (let seed = 0; seed < 100; seed++) {
+                const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+                getById(gs, 3).relationships[6] = likes;
+                getById(gs, 6).relationships[3] = likes;
+                rng().seed(seed * 1000003 + 7);
+                if (askVetoFavour(gs, emptyLedger(), 0, 3, "vote", 2, 6).yes) n++;
+            }
+            return n;
+        };
+        expect(yeses(0.9)).toBeLessThan(yeses(-0.5));
     });
 });
 

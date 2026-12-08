@@ -255,27 +255,40 @@ export function askForVote(gs: MutableGameState, ledger: Ledger, actorId: number
     return { text: `${bot.name} is with you: they'll vote out ${target.name}.`, good: true };
 }
 
-// Just saved with the veto, a houseguest is asked for a favour on the spot: safety next week (if they win HoH), or a
-// final two. Most say yes (they owe you), but a promise is only as good as whoever made it: they might break it.
-// `gift`: no favour asked, and they appreciate it all the more.
-export type VetoFavour = "safety" | "final2" | "gift";
-export function askVetoFavour(gs: MutableGameState, ledger: Ledger, saverId: number, savedId: number, favour: VetoFavour, week: number): string {
+// Just saved with the veto, a houseguest is asked for a favour on the spot: safety next week (if they win HoH), a
+// final two, or their vote this week (to evict `targetId`, still on the block: the promise is made once the replacement
+// nominee's named, see the controller). Most say yes (they owe you), but a promise is only as good as whoever made it:
+// they might break it. `gift`: no favour asked, and they appreciate it all the more.
+export type VetoFavour = "safety" | "final2" | "vote" | "gift";
+export function askVetoFavour(
+    gs: MutableGameState,
+    ledger: Ledger,
+    saverId: number,
+    savedId: number,
+    favour: VetoFavour,
+    week: number,
+    targetId?: number
+): { text: string; yes: boolean } {
     const saved = getById(gs, savedId);
     if (favour === "gift") {
         shiftRelationship(gs, saverId, savedId, 0.1);
-        return `🎁 You didn't ask ${saved.name} for anything. They won't forget it.`;
+        return { text: `🎁 You didn't ask ${saved.name} for anything. They won't forget it.`, yes: true };
     }
-    const p = clamp(0.75 + 0.3 * (saved.relationships[saverId] ?? 0), 0.4, 0.97);
+    // voting out someone they like is a harder ask
+    const likesTarget = favour === "vote" && targetId !== undefined ? Math.max(0, saved.relationships[targetId] ?? 0) : 0;
+    const p = clamp(0.75 + 0.3 * (saved.relationships[saverId] ?? 0) - 0.6 * likesTarget, 0.2, 0.97);
+    const what = favour === "safety" ? "you safety" : favour === "final2" ? "a final two" : `to vote out ${getById(gs, targetId!).name}`;
     if (rand() >= p) {
         shiftRelationship(gs, saverId, savedId, 0.02);
-        return `🤷 ${saved.name} thanked you, but wouldn't promise ${favour === "safety" ? "you safety" : "a final two"}.`;
+        return { text: `🤷 ${saved.name} thanked you, but wouldn't promise ${what}.`, yes: false };
     }
     if (favour === "safety") {
         pledge(ledger, "safety", savedId, saverId, week + 1);
-        return `🤝 ${saved.name} promised: you're safe if they win HoH next week.`;
+        return { text: `🤝 ${saved.name} promised: you're safe if they win HoH next week.`, yes: true };
     }
+    if (favour === "vote") return { text: `🤝 ${saved.name} promised ${what} this week.`, yes: true };
     pledge(ledger, "final2", savedId, saverId, week);
-    return `🤝 ${saved.name} promised to take you to the final two.`;
+    return { text: `🤝 ${saved.name} promised to take you to the final two.`, yes: true };
 }
 
 // "Throw the next comp for me": a favour, so a yes means the asker owes them safety next week. Friends and allies

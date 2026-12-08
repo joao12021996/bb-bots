@@ -596,6 +596,12 @@ export class PlayerModeController extends ControllerHouse {
         const s = this.state;
         const week = s.week;
         this.checkPacts(hohId, newNomineeIds);
+        // a vote promised for the veto: now the block's set, a promise not to vote out anyone else on it
+        (week.voteFavours || []).forEach((f) => {
+            const block = week.nomineeIds || [];
+            if (!block.includes(f.targetId) || block.includes(f.botId)) return;
+            block.filter((id) => id !== f.targetId).forEach((id) => pledge(this.ledger, "vote", f.botId, id, this.gameState.phase));
+        });
         // left an alliance, then nominated one of its members: that's a betrayal (one they're still in: see backstab)
         // (a secret HoH week: nobody knows who did it)
         const exes = (week.secretHoh ? [] : walkedOutOn(this.book, hohId, this.gameState.phase)).filter(
@@ -1341,15 +1347,26 @@ export class PlayerModeController extends ControllerHouse {
                             title: "Ask a favour",
                             text: `You're saving ${saved.name}. They owe you one: ask for something in return, now, while it counts. (They might not keep their word.)`,
                             tones: [
+                                ...noms
+                                    .filter((n) => n.id !== saved.id && n.id !== pov.id)
+                                    .map((n) => ({
+                                        id: `vote:${n.id}`,
+                                        label: `🗳️ Vote out ${n.name}`,
+                                        blurb: `${saved.name} votes to evict ${n.name} this week, whoever goes up next to them.`,
+                                    })),
                                 { id: "safety", label: "🛡️ Safety next week", blurb: `${saved.name} won't put you up if they win HoH next week.` },
                                 { id: "final2", label: "🤝 A final two", blurb: `${saved.name} takes you to the end with them.` },
                                 { id: "gift", label: "🎁 Nothing: it's a gift", blurb: `Ask for nothing. ${saved.name} will like you all the more for it.` },
                             ],
                             deliver: (toneId) => {
                                 this.reseed("vetofavour");
-                                const line = this.mutate((gs) => askVetoFavour(gs, this.ledger, pov.id, saved.id, toneId as VetoFavour, gs.phase));
-                                s.socialLog.push(line);
-                                return [line];
+                                const targetId = toneId.startsWith("vote:") ? Number(toneId.slice(5)) : undefined;
+                                const favour = (targetId !== undefined ? "vote" : toneId) as VetoFavour;
+                                const out = this.mutate((gs) => askVetoFavour(gs, this.ledger, pov.id, saved.id, favour, gs.phase, targetId));
+                                if (out.yes && targetId !== undefined)
+                                    s.week.voteFavours = [...(s.week.voteFavours || []), { botId: saved.id, forId: pov.id, targetId }];
+                                s.socialLog.push(out.text);
+                                return [out.text];
                             },
                             next: speech,
                         });
