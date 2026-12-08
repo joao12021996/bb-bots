@@ -199,20 +199,48 @@ describe("fairness: everyone plays the same comp", () => {
             );
         });
         const faces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
-        const seen: number[] = [];
-        for (let i = 0; i < 6; i++) {
+        const seen: { die: number; first: boolean }[] = [];
+        let first = true;
+        for (let i = 0; i < 12; i++) {
             const roll = Array.from(container.querySelectorAll("button")).find((b) => b.textContent!.includes("Roll"));
             const next = Array.from(container.querySelectorAll("button")).find((b) => b.textContent!.includes("Next round"));
             await act(async () => (roll || next)!.click());
             const face = faces.findIndex((f) => container.textContent!.includes(f));
-            if (roll && face >= 0) seen.push(face + 1);
+            if (roll && face >= 0) {
+                seen.push({ die: face + 1, first });
+                first = false;
+            } else first = true;
         }
+        // the same dice as the bots, in the same order; the first roll of a round is never a 1
         const expected = seededRand(99);
-        seen.forEach((die) => expect(die).toBe(1 + Math.floor(expected() * 6)));
+        const { bankRoll } = require("./luckComps");
+        seen.forEach((s) => expect(s.die).toBe(bankRoll(expected, s.first)));
+        seen.filter((s) => s.first).forEach((s) => expect(s.die).not.toBe(1));
         expect(seen.length).toBeGreaterThan(0);
         act(() => {
             ReactDOM.unmountComponentAtNode(container);
         });
+    });
+
+    it("Bank or Bust: bots bank around 20 if they're sharp, and the weaker they are the further off they judge it", () => {
+        const { bankAt, bankRoll } = require("./luckComps");
+        for (let i = 0; i < 300; i++) expect(bankRoll(seededRand(i), true)).not.toBe(1);
+        const marks = (skill: number) => Array.from({ length: 300 }, (_, i) => bankAt(skill, seededRand(i)));
+        const spread = (xs: number[]) => xs.reduce((a, b) => a + Math.abs(b - 20), 0) / xs.length;
+        marks(1).forEach((m: number) => expect(Math.abs(m - 20)).toBeLessThanOrEqual(3));
+        expect(spread(marks(0))).toBeGreaterThan(spread(marks(0.5)));
+        expect(spread(marks(0.5))).toBeGreaterThan(spread(marks(1)));
+        // some weak bots stop too early, some push too far
+        expect(marks(0).some((m: number) => m < 15)).toBe(true);
+        expect(marks(0).some((m: number) => m > 25)).toBe(true);
+        // and it pays off: sharp bots bank more
+        const comp = ALL_COMPS.find((c) => c.id === "bank-or-bust")!;
+        const avg = (skill: number) => {
+            let t = 0;
+            for (let i = 0; i < 400; i++) t += comp.simulate({ seed: i, gameState: game(), history, participants: [] }, skill, seededRand(1000 + i)).score;
+            return t / 400;
+        };
+        expect(avg(1)).toBeGreaterThan(avg(0));
     });
 
     it("bots answer exactly the questions the players get", () => {

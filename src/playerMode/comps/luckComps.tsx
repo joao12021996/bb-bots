@@ -213,7 +213,7 @@ function BankOrBust(props: CompProps) {
         setPot(0);
     };
     const roll = () => {
-        const die = randInt(props.rand, 1, 6);
+        const die = bankRoll(props.rand, pot === 0);
         setLast(die);
         if (die === 1) {
             setPot(0);
@@ -258,23 +258,38 @@ function BankOrBust(props: CompProps) {
     );
 }
 
-function simulateBankOrBust(ctx: SimContext, skill: number, noise: Rand): SimResult {
-    // the exact same dice rolls in the same order; better bots stop closer to the best point (~20)
-    const rand = seededRand(ctx.seed);
-    const threshold = 10 + Math.round(10 * skill + 2 * gaussian(noise));
-    const picks: number[] = [];
-    for (let r = 0; r < BANK_ROUNDS; r++) {
-        let pot = 0;
-        while (pot < threshold) {
-            const die = randInt(rand, 1, 6);
-            if (die === 1) {
-                pot = 0;
-                break;
-            }
-            pot += die;
-        }
-        picks.push(pot);
+// One roll of the die. The first roll of a round is never a 1: you can't bust before you've had a go.
+export function bankRoll(rand: Rand, first: boolean): number {
+    return first ? randInt(rand, 2, 6) : randInt(rand, 1, 6);
+}
+
+// Where a bot banks: it keeps rolling while it thinks a roll is worth the risk. A roll after the first busts one
+// time in six and loses the pot in hand; the other five it adds 4 on average. So a roll is worth it while
+// pot / 6 < 4 x 5/6, that is, below a pot of 20. A sharp bot (high Comp score) weighs that right and banks at about
+// 20; the rest misjudge the risk, some too scared to push their luck, others too greedy to stop.
+export function bankAt(skill: number, noise: Rand): number {
+    const misjudge = Math.exp((0.05 + 0.5 * (1 - skill)) * gaussian(noise));
+    return Math.round(Math.max(6, Math.min(40, 20 / misjudge)));
+}
+
+// The pot a bot banks in a round, rolling from `dice`: it always takes the first (safe) roll, then rolls on while
+// the pot in hand is below its mark.
+function botRound(dice: Rand, at: number): number {
+    let pot = 0;
+    for (let first = true; first || pot < at; first = false) {
+        const die = bankRoll(dice, first);
+        if (die === 1) return 0;
+        pot += die;
     }
+    return pot;
+}
+
+function simulateBankOrBust(ctx: SimContext, skill: number, noise: Rand): SimResult {
+    // the exact same dice rolls in the same order as the players
+    const dice = seededRand(ctx.seed);
+    const at = bankAt(skill, noise);
+    const picks: number[] = [];
+    for (let r = 0; r < BANK_ROUNDS; r++) picks.push(botRound(dice, at));
     return { score: picks.reduce((a, b) => a + b, 0), answers: picks.map((p) => p > 0), picks };
 }
 
@@ -283,26 +298,15 @@ export const BankOrBustComp: CompDefinition = {
     name: "Bank or Bust",
     emoji: "🎲",
     kind: "luck",
-    rules: `${BANK_ROUNDS} rounds. Roll the die to add to your pot, but rolling a 1 busts and you lose that round's pot. Bank whenever you want. Highest total wins.`,
+    rules: `${BANK_ROUNDS} rounds. Roll the die to add to your pot, but rolling a 1 busts and you lose that round's pot (never on the first roll of a round). Bank whenever you want. Highest total wins.`,
     maxSeconds: 120,
     Component: BankOrBust,
     simulate: simulateBankOrBust,
     botScore: (p) => {
-        // better bots know when to stop (around 20 is optimal)
-        const threshold = 10 + Math.round(10 * p);
+        // better bots know when to stop (around 20)
+        const at = bankAt(p, botRand);
         let total = 0;
-        for (let r = 0; r < BANK_ROUNDS; r++) {
-            let pot = 0;
-            while (pot < threshold) {
-                const die = Math.floor(botRand() * 6) + 1;
-                if (die === 1) {
-                    pot = 0;
-                    break;
-                }
-                pot += die;
-            }
-            total += pot;
-        }
+        for (let r = 0; r < BANK_ROUNDS; r++) total += botRound(botRand, at);
         return total;
     },
     format: (s) => `${s} banked`,
