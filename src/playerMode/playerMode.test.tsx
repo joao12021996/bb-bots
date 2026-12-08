@@ -1466,6 +1466,14 @@ describe("tiebreaker", () => {
         // seeded: the same result again (on every device, and after a reload)
         const play = () => (controller as any).standInResult(comp, [0, 1, 2].map((id) => controller.player(id)), 1234, controller.player(0)).score;
         expect(play()).toBe(play());
+        // never against another player: no skipping
+        const two = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(8), BigBrotherVanilla), [0, 1]));
+        let shown: Prompt | null = null;
+        two.prompt$.subscribe((p) => (shown = p));
+        (two as any).runComp("HoH", comp, [0, 1, 2].map((id) => two.player(id)), () => undefined);
+        for (let guard = 0; guard < 5 && (shown as any).kind === "handoff"; guard++) (shown as any).next();
+        expect((shown as any).kind).toBe("compPlay");
+        expect((shown as any).onSkip).toBeUndefined();
     });
 
     it("no tie, no tiebreaker; any tie for first, players or not, goes to one", () => {

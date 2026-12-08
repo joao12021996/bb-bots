@@ -387,7 +387,8 @@ export abstract class ControllerComps extends ControllerCore {
                         ...dealPrompt(forfeitScore === undefined ? deals(player) : undefined),
                         // the same input on every device, whatever screen each has: a forfeit's screen hands in that score
                         onScore: (score, answers, picks) => answer({ id: player.id, score, answers, picks }),
-                        onSkip: () => {
+                        // skipping (a bot plays for you) is only for a comp against bots: never against other players
+                        onSkip: humans.length > 1 ? undefined : () => {
                             const result = this.standInResult(comp, participants, seed, player);
                             this.tell([player.id], `🤖 A bot played the ${comp.name} for you: ${comp.format(result.score)}.`);
                             answer(result);
@@ -460,11 +461,15 @@ export abstract class ControllerComps extends ControllerCore {
                     moreToPlay: i + 1 < humans.length,
                     ...dealPrompt(deals(player)),
                     onScore: (score, answers, picks) => record({ id: player.id, score, answers, picks }),
-                    onSkip: () => {
-                        const result = this.standInResult(comp, participants, seed, player);
-                        this.tell([player.id], `🤖 A bot played the ${comp.name} for you: ${comp.format(result.score)}.`);
-                        record(result);
-                    },
+                    // skipping (a bot plays for you) is only for a comp against bots: never against other players
+                    onSkip:
+                        humans.length > 1
+                            ? undefined
+                            : () => {
+                                  const result = this.standInResult(comp, participants, seed, player);
+                                  this.tell([player.id], `🤖 A bot played the ${comp.name} for you: ${comp.format(result.score)}.`);
+                                  record(result);
+                              },
                     onStart: () => this.lock(startKey, { score: null }),
                     onReport: (score) => {
                         // the score so far: saved every couple of seconds, and after every answer in question comps
