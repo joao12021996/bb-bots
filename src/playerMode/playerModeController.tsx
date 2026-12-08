@@ -28,6 +28,7 @@ import { seededRand } from "./comps/random";
 import { botVetoPick, compRecord, DrawEvent, drawLine } from "./comps/vetoDraw";
 import { shiftRelationship, SocialMemory } from "./social/socialActions";
 import { aliveMembers, botNominate, botSuggestion, botVeto, betrayedAfterLeaving, emptyBook, holdMeeting, pruneAlliances, walkedOutOn } from "./social/alliances";
+import { askVetoFavour, VetoFavour } from "./social/campaign";
 import {
     answerVisitor,
     Deal,
@@ -1321,15 +1322,38 @@ export class PlayerModeController extends ControllerHouse {
                         allies.length > 0
                             ? `${allies.map((a) => a.name).join(" and ")} ${allies.length === 1 ? "is" : "are"} in your alliance and on the block. Are you sure you don't want to use the veto?`
                             : undefined,
-                    resolve: (ids) =>
-                        this.vetoSpeechPrompt(pov, hoh, noms, ids.length > 0, () => {
-                            refresh();
-                            decided(
-                                ids.length === 0
-                                    ? { decision: null, reason: "" }
-                                    : { decision: getById(gsAtStart, ids[0]), reason: "" }
-                            );
-                        }),
+                    resolve: (ids) => {
+                        const speech = () =>
+                            this.vetoSpeechPrompt(pov, hoh, noms, ids.length > 0, () => {
+                                refresh();
+                                decided(
+                                    ids.length === 0
+                                        ? { decision: null, reason: "" }
+                                        : { decision: getById(gsAtStart, ids[0]), reason: "" }
+                                );
+                            });
+                        const saved = ids.length > 0 && ids[0] !== pov.id ? this.player(ids[0]) : null;
+                        // saving a bot: ask them for a favour on the spot
+                        if (!saved || this.isHuman(saved)) return speech();
+                        this.show({
+                            kind: "speech",
+                            actorId: pov.id,
+                            title: "Ask a favour",
+                            text: `You're saving ${saved.name}. They owe you one: ask for something in return, now, while it counts. (They might not keep their word.)`,
+                            tones: [
+                                { id: "safety", label: "🛡️ Safety next week", blurb: `${saved.name} won't put you up if they win HoH next week.` },
+                                { id: "final2", label: "🤝 A final two", blurb: `${saved.name} takes you to the end with them.` },
+                                { id: "gift", label: "🎁 Nothing: it's a gift", blurb: `Ask for nothing. ${saved.name} will like you all the more for it.` },
+                            ],
+                            deliver: (toneId) => {
+                                this.reseed("vetofavour");
+                                const line = this.mutate((gs) => askVetoFavour(gs, this.ledger, pov.id, saved.id, toneId as VetoFavour, gs.phase));
+                                s.socialLog.push(line);
+                                return [line];
+                            },
+                            next: speech,
+                        });
+                    },
                 })
             );
         } else {

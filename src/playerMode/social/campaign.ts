@@ -255,6 +255,29 @@ export function askForVote(gs: MutableGameState, ledger: Ledger, actorId: number
     return { text: `${bot.name} is with you: they'll vote out ${target.name}.`, good: true };
 }
 
+// Just saved with the veto, a houseguest is asked for a favour on the spot: safety next week (if they win HoH), or a
+// final two. Most say yes (they owe you), but a promise is only as good as whoever made it: they might break it.
+// `gift`: no favour asked, and they appreciate it all the more.
+export type VetoFavour = "safety" | "final2" | "gift";
+export function askVetoFavour(gs: MutableGameState, ledger: Ledger, saverId: number, savedId: number, favour: VetoFavour, week: number): string {
+    const saved = getById(gs, savedId);
+    if (favour === "gift") {
+        shiftRelationship(gs, saverId, savedId, 0.1);
+        return `🎁 You didn't ask ${saved.name} for anything. They won't forget it.`;
+    }
+    const p = clamp(0.75 + 0.3 * (saved.relationships[saverId] ?? 0), 0.4, 0.97);
+    if (rand() >= p) {
+        shiftRelationship(gs, saverId, savedId, 0.02);
+        return `🤷 ${saved.name} thanked you, but wouldn't promise ${favour === "safety" ? "you safety" : "a final two"}.`;
+    }
+    if (favour === "safety") {
+        pledge(ledger, "safety", savedId, saverId, week + 1);
+        return `🤝 ${saved.name} promised: you're safe if they win HoH next week.`;
+    }
+    pledge(ledger, "final2", savedId, saverId, week);
+    return `🤝 ${saved.name} promised to take you to the final two.`;
+}
+
 // "Throw the next comp for me": a favour, so a yes means the asker owes them safety next week. Friends and allies
 // are likelier to say yes, and an ally most of all when the asker's on the block and it's the veto (whoever wins it
 // can come off the block, and the ally's safe either way). Nobody on the block throws the veto, and bots in danger

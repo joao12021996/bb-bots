@@ -31,7 +31,7 @@ import {
     settleFinalPledges,
     settleNominationPledges,
 } from "./social/promises";
-import { answerVoteQuestion, askForVote, askToThrow, blameVote, botDealApproaches, offerFinal2, tellVote } from "./social/campaign";
+import { answerVoteQuestion, askForVote, askToThrow, askVetoFavour, blameVote, botDealApproaches, offerFinal2, tellVote } from "./social/campaign";
 import { apparentRelationship, assignPersonalities, PERSONALITY_IDS, voice } from "./social/personality";
 import { botShowmances, flirt } from "./social/showmance";
 import { belief, reveal, shiftTrust, trustOf } from "./social/promises";
@@ -1297,6 +1297,37 @@ describe("leaving an alliance, then nominating one of its members", () => {
         expect(controller.state.socialLog.join(" ")).toContain("walked out on Night Owls, then put HG3 on the block");
         // someone they were never in an alliance with: nothing special
         expect(controller.player(5).relationships[0]).toBeGreaterThan(-0.6);
+    });
+});
+
+describe("a favour for the veto", () => {
+    it("whoever you save mostly promises what you ask (safety next week, or a final two); a gift wins them over", () => {
+        let promised = 0;
+        for (let seed = 0; seed < 100; seed++) {
+            const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+            getById(gs, 3).relationships[0] = 0;
+            getById(gs, 0).relationships[3] = 0;
+            const ledger = emptyLedger();
+            rng().seed(seed * 1000003 + 7); // (small seeds all start low)
+            const line = askVetoFavour(gs, ledger, 0, 3, "safety", 2);
+            const p = ledger.pledges.find((x) => x.kind === "safety" && x.fromId === 3 && x.toId === 0 && x.week === 3);
+            if (p) {
+                promised++;
+                expect(line).toContain("you're safe if they win HoH next week");
+            } else expect(line).toContain("wouldn't promise");
+        }
+        expect(promised).toBeGreaterThan(60);
+        expect(promised).toBeLessThan(100); // not always
+        const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+        const ledger = emptyLedger();
+        for (let seed = 0; seed < 10 && !ledger.pledges.length; seed++) {
+            rng().seed(seed);
+            askVetoFavour(gs, ledger, 0, 4, "final2", 2);
+        }
+        expect(ledger.pledges[0]).toMatchObject({ kind: "final2", fromId: 4, toId: 0 });
+        const before = getById(gs, 5).relationships[0];
+        askVetoFavour(gs, emptyLedger(), 0, 5, "gift", 2);
+        expect(getById(gs, 5).relationships[0]).toBeGreaterThan(before + 0.05);
     });
 });
 
@@ -2945,6 +2976,7 @@ describe("eavesdropping and rumours", () => {
 
     it("inviting someone into an alliance: the rest of it has to agree at a meeting first", () => {
         const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        controller.state.seed = 4; // (the meeting's vote is a roll: a season where both say yes)
         const gs = new MutableGameState(controller.gameState);
         const a = createAlliance(gs, controller.state.book, [0, 3, 4], "Night Owls");
         // they like HG5
