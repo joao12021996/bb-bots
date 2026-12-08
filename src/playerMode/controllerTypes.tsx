@@ -7,6 +7,7 @@ import { Difficulty, SeasonRules } from "./rules";
 import { CompDefinition, Opponent } from "./comps/compTypes";
 import { Claim, Pour } from "./comps/taintedWine";
 import { Sip } from "./comps/wineSip";
+import { VetoDraw } from "./comps/vetoDraw";
 import { CompResult } from "./comps/compRunner";
 import { Approach, SocialMemory } from "./social/socialActions";
 import { AllianceBook, emptyBook } from "./social/alliances";
@@ -231,6 +232,7 @@ export type Prompt =
           name?: string;
           captions?: { [id: number]: string };
           sip?: Sip; // Tainted Wine: the glass just drunk, to show both drinking
+          draw?: VetoDraw; // the Veto draw (this board, reused): the names the HoH pulled out of the box
           onDone: () => void;
       }
     | {
@@ -335,6 +337,8 @@ export type Prompt =
           noneLabel?: string;
           confirmLabel: string;
           promisedIds?: number[]; // houseguests the player promised safety (picking them breaks the promise)
+          notes?: { [id: number]: string }; // a line under each option (the Veto draw: their comp wins)
+          friendly?: boolean; // picking someone does them a favour: no red button
           resolve: (ids: number[]) => void;
       }
     | { kind: "ownMoves"; actorId: number; moves: Move[]; onDone: (ids: string[]) => void }

@@ -1465,7 +1465,7 @@ describe("knockout comps", () => {
             for (let guard = 0; guard < 1500; guard++) {
                 const p = prompt as Prompt | null;
                 if (!p || p.kind === "gameOver") break;
-                if (p.kind === "knockout" && p.name !== "Memory Duel" && p.name !== "Tainted Wine") {
+                if (p.kind === "knockout" && p.name !== "Memory Duel" && p.name !== "Tainted Wine" && p.name !== "Veto Draw") {
                     boards.push(p);
                     if (onBoard) onBoard(controller, p, boards.length);
                 }
@@ -3658,5 +3658,64 @@ describe("veto ceremony", () => {
             }
         }
         expect(asked).toBeGreaterThan(0);
+    });
+});
+
+describe("the Veto draw", () => {
+    it("the HoH draws names out of a box until six play; a name already in is houseguest's choice", () => {
+        let boards = 0;
+        let choices = 0;
+        let playerChose = 0;
+        for (let seed = 1; seed <= 3; seed++) {
+            // half the house are players, so a player's name comes out while they're already playing
+            const controller = new PlayerModeController(newPlayerSave(newGame(12), [0, 1, 2, 3, 4, 5]));
+            controller.state.seed = seed * 77;
+            let prompt: Prompt | null = null;
+            controller.prompt$.subscribe((p) => (prompt = p));
+            controller.start();
+            for (let guard = 0; guard < 6000; guard++) {
+                const p = prompt as unknown as Prompt;
+                if (!p || p.kind === "gameOver") break;
+                if (p.kind === "choose" && p.title === "🎲 Houseguest's Choice") {
+                    playerChose++;
+                    // the options are everyone not yet playing, with their comp wins
+                    expect(p.options.length).toBeGreaterThan(0);
+                    p.options.forEach((o) => expect(p.notes![o.id]).toContain("🏅"));
+                }
+                if (p.kind === "knockout" && p.draw) {
+                    if (p.lines.some((l) => l.includes("houseguest's choice"))) choices++;
+                    if (p.lines.some((l) => l.startsWith("🏅 Playing for the Veto"))) {
+                        boards++;
+                        const ids = p.remaining.map((hg) => hg.id);
+                        const left = controller.gameState.houseguests.filter((hg) => !hg.isEvicted).length;
+                        expect(new Set(ids).size).toBe(ids.length);
+                        expect(ids.length).toBe(Math.min(6, left));
+                        expect(ids).toContain(controller.state.week.hohId);
+                        controller.state.week.nomineeIds!.forEach((id) => expect(ids).toContain(id));
+                    }
+                }
+                answer(controller, p, "random", false);
+            }
+        }
+        expect(boards).toBeGreaterThan(3);
+        expect(choices).toBeGreaterThan(0);
+        expect(playerChose).toBeGreaterThan(0);
+    });
+
+    it("bots pick the friend or ally who wins comps", () => {
+        const { botVetoPick } = require("./comps/vetoDraw");
+        const gs = new MutableGameState(newGame(10));
+        const book = emptyBook();
+        createAlliance(gs, book, [1, 2], "Pair");
+        getById(gs, 1).relationships[2] = 0.3;
+        getById(gs, 1).relationships[3] = 0.3;
+        getById(gs, 1).relationships[4] = -0.5;
+        getById(gs, 4).hohWins = 4;
+        // the ally beats a friend who isn't, and an enemy who wins everything
+        expect(botVetoPick(new GameState(gs), book, [], 1, [2, 3, 4], seededRand(1))).toBe(2);
+        // between two friends, the one who wins comps
+        getById(gs, 3).povWins = 3;
+        getById(gs, 1).relationships[2] = 0.3;
+        expect(botVetoPick(new GameState(gs), emptyBook(), [], 1, [2, 3], seededRand(1))).toBe(3);
     });
 });

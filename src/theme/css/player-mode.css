@@ -1277,3 +1277,129 @@
         animation-iteration-count: 1 !important;
     }
 }
+
+/* The Veto draw: the HoH pulls names out of a box (see comps/vetoDraw.tsx). One slip every 2.4s. */
+.bbb-draw {
+    margin: 4px auto 12px;
+    text-align: center;
+}
+.bbb-draw-stage {
+    position: relative;
+    width: 260px;
+    height: 170px;
+    margin: 0 auto;
+}
+.bbb-draw-hoh {
+    position: absolute;
+    left: 10px;
+    top: 0;
+    width: 120px;
+    height: 120px;
+}
+.bbb-draw-hoh img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.bbb-draw-hoh.is-photo img {
+    border-radius: 50%;
+}
+.bbb-draw-box {
+    position: absolute;
+    left: 70px;
+    bottom: 0;
+    width: 130px;
+    height: 62px;
+    border: 2px solid #1f1720;
+    border-radius: 6px;
+    background: linear-gradient(#f5c542, #d99a1e);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    color: #1f1720;
+    z-index: 2;
+}
+.bbb-draw-box::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 30px;
+    right: 30px;
+    height: 7px;
+    border-radius: 4px;
+    background: #1f1720;
+}
+.bbb-draw-hand {
+    position: absolute;
+    left: 118px;
+    top: 70px;
+    width: 26px;
+    height: 26px;
+    border: 1.5px solid #1f1720;
+    border-radius: 50%;
+    z-index: 3;
+    animation: bbb-draw-hand 1.4s ease-in-out forwards;
+}
+.bbb-draw-slip {
+    position: absolute;
+    left: 100px;
+    top: 98px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 4px 4px;
+    background: #fff;
+    color: #1f1720;
+    border: 1.5px solid #1f1720;
+    border-radius: 6px;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+    font-weight: 700;
+    white-space: nowrap;
+    opacity: 0;
+    z-index: 1;
+    animation: bbb-draw-slip 1s ease-out 0.7s forwards;
+}
+.bbb-draw-slip img {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.bbb-draw-caption {
+    margin-top: 6px;
+    font-weight: 700;
+}
+@keyframes bbb-draw-hand {
+    0% {
+        transform: translate(0, 0);
+    }
+    35% {
+        transform: translate(4px, 34px);
+    }
+    50% {
+        transform: translate(4px, 30px);
+    }
+    100% {
+        transform: translate(30px, -6px);
+        opacity: 0;
+    }
+}
+@keyframes bbb-draw-slip {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) scale(0.5);
+    }
+    100% {
+        opacity: 1;
+        transform: translate(38px, -78px) scale(1.15);
+        z-index: 4;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bbb-draw-hand,
+    .bbb-draw-slip {
+        animation-duration: 0.01s !important;
+        animation-delay: 0s !important;
+    }
+}

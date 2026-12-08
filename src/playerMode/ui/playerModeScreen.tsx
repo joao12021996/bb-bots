@@ -560,6 +560,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         name={prompt.name}
                         captions={prompt.captions}
                         sip={prompt.sip}
+                        draw={prompt.draw}
                         player={(id) => controller.player(id)}
                         onDone={prompt.onDone}
                     />
@@ -619,6 +620,8 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         readOf={(id: number) => controller.readOf(prompt.actorId, id)}
                         allyIds={controller.allyIds(prompt.actorId)}
                         promisedIds={prompt.promisedIds}
+                        notes={prompt.notes}
+                        friendly={prompt.friendly}
                         resolve={prompt.resolve}
                     />
                 );

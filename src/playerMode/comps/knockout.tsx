@@ -2,6 +2,7 @@ import React from "react";
 import { Houseguest } from "../../model";
 import { BigButton, Face, Grid, Panel, Subtle, Title } from "../ui/common";
 import { Sip, WineSip } from "./wineSip";
+import { VetoDraw, VetoDrawShow } from "./vetoDraw";
 
 // Knockout: two houseguests duel on a closest-number question. The loser is out of the comp, and the winner
 // picks the next two to face off, so everyone sees who the winner is gunning for. Last one standing wins.
@@ -24,16 +25,21 @@ export function KnockoutBoard(props: {
     name?: string;
     captions?: { [id: number]: string }; // a caption under each houseguest still in, instead of "still in"
     sip?: Sip; // Tainted Wine: the glass just drunk, with the two who drank it
+    draw?: VetoDraw; // the Veto draw: the names the HoH pulls out of the box
     player?: (id: number) => Houseguest;
     onDone: () => void;
 }) {
-    // Tainted Wine: what happened is told only once the glass has been seen drunk
-    const [playedSip, setPlayedSip] = React.useState<Sip | undefined>(undefined);
-    const told = !props.sip || playedSip === props.sip;
+    // Tainted Wine: what happened is told only once the glass has been seen drunk (the Veto draw: once the names are out)
+    const [played, setPlayed] = React.useState<Sip | VetoDraw | undefined>(undefined);
+    const anim = props.sip || props.draw;
+    const told = !anim || played === anim;
     const sip = props.sip;
-    // until then, whoever that glass knocked out still stands with the rest
+    // until then, whoever that glass knocked out still stands with the rest (and whoever's name is still in the box isn't in yet)
     const justOut = !told && sip && sip.out ? sip.victimId : undefined;
-    const remaining = justOut === undefined ? props.remaining : [...props.remaining, ...props.out.filter((hg) => hg.id === justOut)];
+    const notYet = !told && props.draw ? props.draw.newIds : [];
+    const remaining = (justOut === undefined ? props.remaining : [...props.remaining, ...props.out.filter((hg) => hg.id === justOut)]).filter(
+        (hg) => !notYet.includes(hg.id)
+    );
     const out = props.out.filter((hg) => hg.id !== justOut);
     const winner = told ? props.winner : undefined;
     return (
@@ -60,9 +66,10 @@ export function KnockoutBoard(props: {
                     sip={props.sip}
                     pourer={props.player(props.sip.pourerId)}
                     drinker={props.player(props.sip.drinkerId)}
-                    onPlayed={() => setPlayedSip(sip)}
+                    onPlayed={() => setPlayed(sip)}
                 />
             )}
+            {props.draw && props.player && <VetoDrawShow draw={props.draw} player={props.player} onPlayed={() => setPlayed(props.draw)} />}
             {told && (
                 <div className="bbb-log">
                     {props.lines.map((line, i) => (

@@ -12,6 +12,8 @@ interface ChoosePromptProps {
     actor: Houseguest; // the player making this choice
     allyIds?: number[]; // the player's alliance mates (picking them is a backstab)
     promisedIds?: number[]; // houseguests the player promised safety in the HoH room
+    notes?: { [id: number]: string }; // a line under each option
+    friendly?: boolean; // picking someone does them a favour: no red button
     readOf?: (id: number) => { label: string; emoji: string; day: number } | null; // the player's last read on each one
     resolve: (ids: number[]) => void;
 }
@@ -64,6 +66,7 @@ export function ChoosePrompt(props: ChoosePromptProps) {
                                         {read ? `${read.emoji} ${read.label}` : "❓"}
                                         {props.allyIds && props.allyIds.includes(hg.id) ? " 🤝" : ""}
                                         {promised.includes(hg.id) ? " 🛡️" : ""}
+                                        {props.notes && props.notes[hg.id] && <span style={{ display: "block", fontSize: "0.8rem" }}>{props.notes[hg.id]}</span>}
                                     </span>
                                 )
                             }
@@ -73,7 +76,7 @@ export function ChoosePrompt(props: ChoosePromptProps) {
             </Grid>
             <div>
                 <BigButton
-                    kind="danger"
+                    kind={props.friendly ? "primary" : "danger"}
                     disabled={selected.length !== props.count || submitted}
                     onClick={() => submit(selected)}
                 >

@@ -25,6 +25,7 @@ import { CompDefinition } from "./comps/compTypes";
 import { TAINTED_WINE_ID } from "./comps/taintedWine";
 import { compById, finaleComps, pickQuickComp } from "./comps";
 import { seededRand } from "./comps/random";
+import { botVetoPick, compRecord, DrawEvent, drawLine } from "./comps/vetoDraw";
 import { shiftRelationship, SocialMemory } from "./social/socialActions";
 import { aliveMembers, botNominate, botSuggestion, botVeto, emptyBook, holdMeeting, pruneAlliances } from "./social/alliances";
 import {
@@ -807,11 +808,12 @@ export class PlayerModeController extends ControllerHouse {
         const noms = s.week.nomineeIds!.map((id) => getById(s.gameState, id));
         // the draw for veto players is saved too, so a reload can't redraw it
         const drawKey = `vetoPlayers:${s.gameState.phase}`;
-        let drawn = this.locked<number[]>(drawKey);
-        if (!drawn) {
-            drawn = pickVetoPlayers(s.gameState, [hoh], noms).povPlayers.map((p) => p.id);
-            this.lock(drawKey, drawn);
-        }
+        const drawn = this.locked<number[]>(drawKey);
+        if (!drawn)
+            return this.vetoDraw(hoh, noms, (ids) => {
+                this.lock(drawKey, ids);
+                this.vetoComp();
+            });
         const players = drawn.map((id) => getById(s.gameState, id));
         const choice = this.pickComp(players, false);
         const onWinner = (winnerId: number) => {
@@ -831,6 +833,125 @@ export class PlayerModeController extends ControllerHouse {
         if (choice === TAINTED_WINE_ID) return this.runTaintedWine("Power of Veto Competition", players, onWinner);
         if (choice === MEMORY_DUEL_ID) return this.runMemoryDuel("Power of Veto Competition", players, onWinner);
         this.runComp("Power of Veto Competition", compById(choice), players, onWinner, "veto");
+    }
+
+    // The draw for the Veto: the HoH and the nominees play, and the HoH pulls the rest out of a box, one name at a
+    // time. A name that's already playing (or the HoH's own) is houseguest's choice: that houseguest picks someone
+    // who isn't. Bots pick friends and allies who win comps; players choose on their own screen. The box is shuffled
+    // from the season's seed and players' picks are saved, so a reload draws the same names.
+    protected vetoDraw(hoh: Houseguest, noms: Houseguest[], done: (ids: number[]) => void): void {
+        const s = this.state;
+        const gs = s.gameState;
+        const base = pickVetoPlayers(gs, [hoh], noms);
+        if (base.everyoneWillPlay) return done(base.povPlayers.map((p) => p.id));
+        const max = base.hohPlaysVeto ? 6 : 5;
+        const seed = hashcode(`${s.seed}:${gs.phase}:vetoDraw`);
+        const alive = nonEvictedHouseguests(gs).map((hg) => hg.id);
+        const box = shuffled(seededRand(seed), alive);
+        const selected = [...(base.hohPlaysVeto ? [hoh.id] : []), ...noms.map((n) => n.id)];
+        const picks: { chooserId: number; pickedId: number }[] = [];
+        const name = (id: number) => this.player(id).name;
+        let events: DrawEvent[] = [];
+        let pulled = 0;
+
+        const captions = () => {
+            const c: { [id: number]: string } = {};
+            selected.forEach((id) => {
+                const pick = picks.find((p) => p.pickedId === id);
+                c[id] = id === hoh.id ? "👑 HoH" : noms.some((n) => n.id === id) ? "🎯 nominee" : pick ? `👉 ${name(pick.chooserId)}'s pick` : "🎲 drawn";
+            });
+            return c;
+        };
+        const newIds = (list: DrawEvent[]) =>
+            list.map((e) => (e.chooserId === undefined ? e.drawnId : e.pickedId)).filter((id): id is number => id !== undefined);
+        // shows what's happened since it was last shown, once (like the knockout boards)
+        const board = (next: () => void, key: string, last: boolean) => {
+            if (this.locked(key) !== undefined) {
+                events = [];
+                return next();
+            }
+            const shown = events;
+            events = [];
+            const lines = shown.map((e) => drawLine(e, hoh.id, name));
+            if (last) lines.push(`🏅 Playing for the Veto: ${selected.map(name).join(", ")}.`);
+            this.show({
+                kind: "knockout",
+                title: "Power of Veto Competition",
+                emoji: "🎲",
+                name: "Veto Draw",
+                lines,
+                remaining: selected.map((id) => this.player(id)),
+                out: [],
+                captions: captions(),
+                draw: { hohId: hoh.id, events: shown, newIds: newIds(shown) },
+                onDone: () => {
+                    this.lock(key, true);
+                    next();
+                },
+            });
+        };
+        const finish = () => {
+            // being picked to play is a favour
+            this.mutate((g) => picks.forEach((p) => shiftRelationship(g, p.pickedId, p.chooserId, 0.04)));
+            this.feedPush(`🎲 Playing for the Veto: ${selected.map(name).join(", ")}.`);
+            board(() => done([...selected]), `vetoDraw:${seed}:end`, true);
+        };
+        const pull = (): void => {
+            if (selected.length >= max || box.length === 0) return finish();
+            const drawnId = box.shift()!;
+            pulled++;
+            if (!selected.includes(drawnId) && drawnId !== hoh.id) {
+                selected.push(drawnId);
+                events.push({ drawnId });
+                return pull();
+            }
+            // houseguest's choice
+            const options = alive.filter((id) => !selected.includes(id) && id !== hoh.id);
+            const picked = (pickedId: number) => {
+                selected.push(pickedId);
+                picks.push({ chooserId: drawnId, pickedId });
+                pull();
+            };
+            if (!this.isHuman({ id: drawnId })) {
+                const pickedId = botVetoPick(gs, this.book, this.compHistory, drawnId, options, seededRand(hashcode(`${seed}:${pulled}`)));
+                events.push({ drawnId, chooserId: drawnId, pickedId });
+                return picked(pickedId);
+            }
+            events.push({ drawnId, chooserId: drawnId });
+            const key = `vetoDraw:${seed}:${pulled}`;
+            const chooser = this.player(drawnId);
+            this.decide<number>(
+                `${key}:pick`,
+                (answer) =>
+                    board(
+                        () =>
+                            this.privately(drawnId, `${chooser.name}: houseguest's choice`, () =>
+                                this.show({
+                                    kind: "choose",
+                                    actorId: drawnId,
+                                    title: "🎲 Houseguest's Choice",
+                                    text:
+                                        drawnId === hoh.id
+                                            ? "You pulled out your own name. Pick someone to play in the Veto competition: a friend who wins comps is the best help you can get."
+                                            : "Your name came out of the box, and you're already playing. Pick someone to play in the Veto competition: a friend who wins comps is the best help you can get.",
+                                    options: options.map((id) => this.player(id)),
+                                    count: 1,
+                                    confirmLabel: "They play",
+                                    friendly: true,
+                                    notes: Object.fromEntries(options.map((id) => [id, compRecord(gs, this.compHistory, id)])),
+                                    resolve: (ids) => answer(ids[0]),
+                                })
+                            ),
+                        `${key}:seen`,
+                        false
+                    ),
+                (pickedId) => {
+                    events.push({ chooserId: drawnId, pickedId });
+                    picked(pickedId);
+                }
+            );
+        };
+        pull();
     }
 
     // The Veto winner gets their own moment: the necklace goes on, and what it means for the block.
