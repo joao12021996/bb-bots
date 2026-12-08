@@ -3,6 +3,17 @@ import { BehaviorSubject } from "rxjs";
 import { hashcode } from "./utilities";
 import { cast$ } from "../subjects/subjects";
 
+// Seeds are mixed first (murmur3's finalizer): xorshift128+ gives nearly the same first draws for nearby seeds, and a
+// small seed (0, 1, 2...) starts with draws close to zero. Mixed, every seed's draws are independent.
+export function mixSeed(h: number): number {
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return h | 0;
+}
+
 export class BbRandomGenerator {
     private rng: prand.RandomGenerator;
 
@@ -36,11 +47,11 @@ export class BbRandomGenerator {
     }
 
     public seed(seed: number) {
-        this.rng = prand.xorshift128plus(seed);
+        this.rng = prand.xorshift128plus(mixSeed(seed));
     }
 
     public constructor(seed: number) {
-        this.rng = prand.xorshift128plus(seed);
+        this.rng = prand.xorshift128plus(mixSeed(seed));
     }
 }
 

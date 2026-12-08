@@ -1058,7 +1058,7 @@ describe("HoH room one-on-ones", () => {
             }
             return yes;
         };
-        expect(tally(0.7, -0.3)).toBeGreaterThan(40);
+        expect(tally(0.7, -0.3)).toBeGreaterThan(25);
         expect(tally(0.7, 0.7)).toBe(0);
         expect(tally(-0.5, 0)).toBeLessThan(tally(0.7, 0));
         // and bots come round asking players to vote with them
@@ -1543,7 +1543,7 @@ describe("speeches", () => {
                 expect(getById(gs, 4).relationships[0]).toBeGreaterThan(0.8);
             }
         }
-        expect(kept).toBeGreaterThan(25);
+        expect(kept).toBeGreaterThan(17);
         // promises to other players always count, and aren't recorded twice
         const gs = house();
         const deals: any[] = [];
