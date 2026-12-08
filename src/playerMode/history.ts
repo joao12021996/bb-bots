@@ -10,6 +10,8 @@ export interface WeekRecord {
     evictedIds: number[];
     joinedPart?: number; // seenHistory: the player took over partway through this week, this far in (as in DAY_PART)
     votes?: { [nomineeId: number]: number }; // the eviction count, once announced (e.g. 5 to 2)
+    ballots?: { [voterId: number]: number }; // who each houseguest voted to evict (players too)
+    firstNomineeIds?: number[]; // the nominees named at the nomination ceremony, before the veto
     // why the bots did what they did: the HoH's nominations, and each bot's vote (revealed when the season ends)
     why?: { noms?: { [nomineeId: number]: string }; votes?: { [voterId: number]: { t: number; why: string } } };
 }

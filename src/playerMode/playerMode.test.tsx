@@ -2803,7 +2803,34 @@ describe("final two speeches and jury questions", () => {
         expect(pawn.text).toBe("Telling HG7 and HG8 they weren't the target");
         expect(pawn.jurorIds).toEqual([7, 8]);
         expect(moves.find((m) => m.id === "grudge:put me on the block")!.text).toBe("Nominating HG9");
-        expect(moves.find((m) => m.id === "credit:comps")!.text).toBe("Winning 2 comps");
+    });
+
+    it("a finalist's best moves come from the season, and taking out a comp beast counts for the most", () => {
+        const { gs, jury } = setup();
+        getById(gs, 5).hohWins = 3;
+        getById(gs, 5).povWins = 1;
+        const history: any[] = [
+            // HoH, and sent a four-time comp winner home
+            { week: 1, hohId: 1, nomineeIds: [5, 6], evictedIds: [5], votes: { 5: 5, 6: 1 } },
+            // on the block, pulled themselves off with the veto
+            { week: 2, hohId: 3, povId: 1, firstNomineeIds: [1, 4], nomineeIds: [2, 4], evictedIds: [4] },
+            // HoH again, sent home someone who never won a thing
+            { week: 3, hohId: 1, nomineeIds: [6, 2], evictedIds: [6] },
+        ];
+        const moves = movesFor(gs, history, jury, 1, [7, 8, 9]).filter((m) => m.kind === "credit");
+        expect(moves[0].text).toBe("As HoH, sending HG5 home, a 4-time comp winner");
+        expect(moves.find((m) => m.id === "credit:veto:1")!.text).toBe("Pulling yourself off the block with the veto");
+        const beast = moves.find((m) => m.id === "credit:hoh:0")!.impact!;
+        const nobody = moves.find((m) => m.id === "credit:hoh:2")!.impact!;
+        expect(beast).toBeGreaterThan(nobody);
+        // objective jurors are more impressed by bigger moves, and only the best three count
+        const swayOf = (ids: string[]) => {
+            const j = emptyJury();
+            giveSpeech(gs, j, 1, moves, ids, { 7: "objective", 8: "objective", 9: "objective" } as any, [7, 8, 9]);
+            return j.sway[7][1];
+        };
+        expect(swayOf(["credit:hoh:0"])).toBeGreaterThan(swayOf(["credit:hoh:2"]));
+        expect(swayOf(moves.map((m) => m.id))).toBeCloseTo(swayOf(moves.slice(0, 3).map((m) => m.id)));
     });
 
     it("owning a move earns respect; dodging it costs you with the jurors it was done to", () => {

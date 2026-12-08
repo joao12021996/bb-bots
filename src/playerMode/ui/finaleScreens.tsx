@@ -1,14 +1,19 @@
 import { play } from "../../sound/sound";
 import React from "react";
 import { Houseguest } from "../../model";
-import { Answer, answerLabels, JuryQuestion, Move } from "../social/finale";
+import { Answer, answerLabels, BEST_MOVES, impactStars, JuryQuestion, Move } from "../social/finale";
 import { BigButton, Panel, Subtle, Title } from "./common";
 
 // The final-two speech: tick the moves you'll own up to.
 export function OwnMovesPrompt(props: { finalist: Houseguest; moves: Move[]; onDone: (ids: string[]) => void }) {
     const [owned, setOwned] = React.useState<string[]>([]);
     const [sent, setSent] = React.useState(false);
-    const toggle = (id: string) => setOwned(owned.includes(id) ? owned.filter((o) => o !== id) : [...owned, id]);
+    const credits = owned.filter((id) => props.moves.some((m) => m.id === id && m.kind === "credit")).length;
+    const full = (m: Move) => m.kind === "credit" && !owned.includes(m.id) && credits >= BEST_MOVES;
+    const toggle = (m: Move) => {
+        if (owned.includes(m.id)) setOwned(owned.filter((o) => o !== m.id));
+        else if (!full(m)) setOwned([...owned, m.id]);
+    };
     const section = (kind: "grudge" | "credit", title: string, hint: string) => {
         const list = props.moves.filter((m) => m.kind === kind);
         if (list.length === 0) return null;
@@ -17,9 +22,16 @@ export function OwnMovesPrompt(props: { finalist: Houseguest; moves: Move[]; onD
                 <div className="bbb-card-title">{title}</div>
                 <p style={{ opacity: 0.75 }}>{hint}</p>
                 {list.map((m) => (
-                    <label key={m.id} className="bbb-move">
-                        <input type="checkbox" checked={owned.includes(m.id)} onChange={() => toggle(m.id)} />
-                        <span>{m.text}</span>
+                    <label key={m.id} className="bbb-move" style={full(m) ? { opacity: 0.5 } : undefined}>
+                        <input type="checkbox" checked={owned.includes(m.id)} disabled={full(m)} onChange={() => toggle(m)} />
+                        <span>
+                            {m.text}
+                            {m.kind === "credit" && m.impact !== undefined && (
+                                <span title="How big a move it was" style={{ marginLeft: 6 }}>
+                                    {impactStars(m.impact)}
+                                </span>
+                            )}
+                        </span>
                     </label>
                 ))}
             </div>
@@ -33,7 +45,11 @@ export function OwnMovesPrompt(props: { finalist: Houseguest; moves: Move[]; onD
                 judge the game respect a player who owns it. Jurors who vote with their hearts want honesty, but not bragging.
             </Subtle>
             {section("grudge", "😬 What the jury holds against you", "Dodge these, and the jurors who were on the other end of them will notice.")}
-            {section("credit", "🏆 Your game", "Take credit for your game. Don't overdo it.")}
+            {section(
+                "credit",
+                `🏆 Your best moves (${credits}/${BEST_MOVES})`,
+                `Pick up to ${BEST_MOVES} moves you're proudest of. The bigger the move (⭐⭐⭐: taking out a comp beast), the more it impresses jurors who judge the game. Bragging about what you did to a juror won't win their vote.`
+            )}
             <BigButton
                 kind="success"
                 disabled={sent}

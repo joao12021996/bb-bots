@@ -1357,6 +1357,8 @@ export class PlayerModeController extends ControllerHouse {
                     blockbusterId: s.week.blockbusterId,
                     evictedIds,
                     votes: tally,
+                    ballots: { ...votes },
+                    ...(s.week.initialNoms ? { firstNomineeIds: [...s.week.initialNoms] } : {}),
                     why: { noms: s.week.nomWhy, votes: voteWhy },
                 },
             ];
