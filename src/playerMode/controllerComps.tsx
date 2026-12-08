@@ -205,6 +205,17 @@ export abstract class ControllerComps extends ControllerCore {
         });
     }
 
+    // A bot plays a player's turn for them, as well as the player's own Comp score would play it (they skipped
+    // the comp). The same result on every device, and after a reload.
+    protected standInResult(comp: CompDefinition, participants: Houseguest[], seed: number, player: Houseguest): CompResult {
+        const sim = comp.simulate(
+            { seed, gameState: this.gameState, history: this.compHistory, participants, playerId: player.id },
+            this.botSkill(player, `${seed}:skip`),
+            seededRand(hashcode(`${seed}:skip:${player.id}`))
+        );
+        return { id: player.id, score: sim.score, answers: sim.answers, picks: sim.picks };
+    }
+
     // Deals on the wall in an endurance HoH comp: "drop and you're safe this week". Whoever ends up HoH owes
     // that safety going into the HoH room, and can honor it or break it like any other promise.
     protected wallDeals(player: Houseguest, bots: CompResult[], seed: number): EnduranceDeals {
@@ -376,6 +387,11 @@ export abstract class ControllerComps extends ControllerCore {
                         ...dealPrompt(forfeitScore === undefined ? deals(player) : undefined),
                         // the same input on every device, whatever screen each has: a forfeit's screen hands in that score
                         onScore: (score, answers, picks) => answer({ id: player.id, score, answers, picks }),
+                        onSkip: () => {
+                            const result = this.standInResult(comp, participants, seed, player);
+                            this.tell([player.id], `🤖 A bot played the ${comp.name} for you: ${comp.format(result.score)}.`);
+                            answer(result);
+                        },
                         onStart: () => this.lock(startKey, { score: null }),
                         // the score so far: everyone sees it come in
                         onReport: (score, answers, picks) => this.lock(startKey, { score, ...(answers ? { answers } : {}), ...(picks ? { picks } : {}) }),
@@ -444,6 +460,11 @@ export abstract class ControllerComps extends ControllerCore {
                     moreToPlay: i + 1 < humans.length,
                     ...dealPrompt(deals(player)),
                     onScore: (score, answers, picks) => record({ id: player.id, score, answers, picks }),
+                    onSkip: () => {
+                        const result = this.standInResult(comp, participants, seed, player);
+                        this.tell([player.id], `🤖 A bot played the ${comp.name} for you: ${comp.format(result.score)}.`);
+                        record(result);
+                    },
                     onStart: () => this.lock(startKey, { score: null }),
                     onReport: (score) => {
                         // the score so far: saved every couple of seconds, and after every answer in question comps

@@ -70,6 +70,8 @@ interface CompPlayProps {
     onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
     // the player started playing (saved, so reloading mid-comp can't get them a do-over)
     onStart?: () => void;
+    // skip the comp: a bot plays it for them, at their own Comp score (only before they start)
+    onSkip?: () => void;
     // the player's score so far (and answers, in question comps), saved now and then: reloading mid-comp
     // leaves them with it. Online, the other players see it come in.
     onReport?: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
@@ -142,6 +144,7 @@ export function CompPlay(props: CompPlayProps) {
     const [count, setCount] = React.useState(3);
     const [score, setScore] = React.useState<number | null>(forfeited ? props.forfeitScore! : null);
     const [playStart, setPlayStart] = React.useState(0);
+    const [skipped, setSkipped] = React.useState(false);
     const [now, setNow] = React.useState(Date.now());
     const [rand] = React.useState(() => seededRand(props.seed));
     const lastReported = React.useRef<number | null>(null);
@@ -327,6 +330,18 @@ export function CompPlay(props: CompPlayProps) {
                 >
                     {props.player.name}, I'm ready!
                 </BigButton>
+                {props.onSkip && (
+                    <BigButton
+                        kind="light"
+                        disabled={skipped}
+                        onClick={() => {
+                            setSkipped(true);
+                            props.onSkip!();
+                        }}
+                    >
+                        🤖 Skip: a bot plays it for me
+                    </BigButton>
+                )}
             </Panel>
         );
     }

@@ -462,6 +462,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         deals={deals}
                         onScore={prompt.onScore}
                         onStart={prompt.onStart}
+                        onSkip={prompt.onSkip}
                         onReport={prompt.onReport}
                         live={prompt.live ? controller.liveScores(prompt.seed, prompt.live.humanIds) : undefined}
                         forfeitScore={prompt.forfeitScore}

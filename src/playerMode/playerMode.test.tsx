@@ -1379,6 +1379,29 @@ describe("tiebreaker", () => {
         return { seen, winner };
     }
 
+    it("a player can skip a comp: a bot plays it for them, the same way every time", () => {
+        const skip = () => {
+            const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(8), BigBrotherVanilla), [0]));
+            let prompt: Prompt | null = null;
+            controller.prompt$.subscribe((p) => (prompt = p));
+            const comp = WEEKLY_COMPS.find((c) => c.kind === "quiz") || WEEKLY_COMPS[0];
+            let results: any = null;
+            (controller as any).runComp("HoH", comp, [0, 1, 2].map((id) => controller.player(id)), () => undefined);
+            for (let guard = 0; guard < 10 && !results; guard++) {
+                const p = prompt as unknown as Prompt;
+                if (p.kind === "compPlay") p.onSkip!();
+                else if (p.kind === "handoff") p.next();
+                else if (p.kind === "compResults") results = p.results;
+            }
+            return { mine: results.find((r: any) => r.id === 0), controller, comp };
+        };
+        const { mine, controller, comp } = skip();
+        expect(Number.isFinite(mine.score)).toBe(true);
+        // seeded: the same result again (on every device, and after a reload)
+        const play = () => (controller as any).standInResult(comp, [0, 1, 2].map((id) => controller.player(id)), 1234, controller.player(0)).score;
+        expect(play()).toBe(play());
+    });
+
     it("no tie, no tiebreaker; any tie for first, players or not, goes to one", () => {
         expect(compWithResults({ 0: 50, 1: 90, 2: 40 }, [0]).seen).not.toContain("hideResults");
         expect(compWithResults({ 0: 50, 1: 90, 2: 40 }, [0]).winner).toBe(1);

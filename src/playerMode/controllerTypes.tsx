@@ -219,6 +219,7 @@ export type Prompt =
           forfeitScore?: number;
           onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
           onStart?: () => void;
+          onSkip?: () => void; // skip the comp: a bot plays it for them, at their own Comp score
           onReport?: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
           // a deal on the wall: ask a bot to drop for safety (whether they did), or take a bot's offer
           onDeal?: (action: "ask" | "accept", botId: number, seconds: number) => boolean;
