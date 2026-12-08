@@ -8,8 +8,8 @@ import { clamp, Rand, randInt, seededRand } from "./random";
 // Guess the Number: a secret number from 1 to 100, and everyone still guessing guesses at once. Every guess is shown
 // once, with "higher" or "lower" (nobody's shown the guesses again: keeping track is up to you). The moment someone
 // gets it, that number's over and they're through to the next round: they wait while the rest go again on a new
-// number, until enough are through. Each round, half the field plus one go through (10 in it: 6 go through; then
-// 4, 3, 2), and the rest are out. Down to two, the first to get it wins.
+// number, until enough are through. Each round, half the field goes through (half plus one with an odd number: 10 in
+// it: 5 go through; then 3, 2), and the rest are out. Down to two, the first to get it wins.
 // Two (or more) getting it on the same guess all go through, if there's room; if there isn't, only they go again.
 //
 // How it fits a comp where everyone takes their own turn: what anyone hands in is, for each number they guessed on
@@ -46,8 +46,9 @@ export function decodeTurns(score: number): number[] {
     return turns.slice(0, last);
 }
 
-// How many go through from a round with `field` in it: half, plus one (10: 6; 6: 4; 5: 3; 4: 3; 3: 2). Two: one.
-export const throughCount = (field: number) => (field <= 2 ? 1 : Math.floor(field / 2) + 1);
+// How many go through from a round with `field` in it: half; half plus one with an odd number (10: 5; 7: 4; 5: 3;
+// 3: 2). Two: one.
+export const throughCount = (field: number) => Math.max(1, Math.ceil(field / 2));
 
 // One number: who was guessing, who got it first, and on which guess.
 export interface Draw {
@@ -401,7 +402,7 @@ function GuessTheNumber(props: CompProps) {
                 ))}
                 {waitDone || over ? (
                     <>
-                        <Subtle>{over ? (s.winner === me ? "🏆 You win!" : "") : `Round ${s.round + 1}: ${names(s.field)}. ${s.need} go through.`}</Subtle>
+                        <Subtle>{over ? (s.winner === me ? "🏆 You win!" : "") : `Round ${s.round + 1}: ${names(s.field)}. ${s.field.length <= 2 ? "The first to get it wins." : `${s.need} go through.`}`}</Subtle>
                         <BigButton kind="success" onClick={over ? handIn : () => setWaitSince(null)}>
                             {over ? "See how I did" : "Next round"}
                         </BigButton>
@@ -455,7 +456,7 @@ export const GuessTheNumberComp: CompDefinition = {
     kind: "luck",
     rules:
         "A secret number from 1 to 100, and everyone guesses at once. Every guess is shown once, with higher or lower: keep track of them yourself. " +
-        "The moment someone gets it, they're through to the next round, and the rest go again on a new number. Each round, half of you plus one go through (10 of you: 6; then 4, 3, 2); the rest are out. " +
+        "The moment someone gets it, they're through to the next round, and the rest go again on a new number. Each round, half of you go through (half plus one with an odd number: 10 of you: 5; then 3, 2); the rest are out. " +
         "Down to two, the first to get it wins. Get it on the same guess as someone else and you both go through, if there's room; if not, just you two go again.",
     maxSeconds: 900,
     Component: GuessTheNumber,

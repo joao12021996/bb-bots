@@ -683,22 +683,22 @@ describe("after each round: your answer, everyone else's, then the right one", (
         }
     });
 
-    it("Guess the Number: the first to get each number is through; half the field plus one go through each round; down to one winner", async () => {
+    it("Guess the Number: the first to get each number is through; half the field goes through each round (half plus one when it's odd); down to one winner", async () => {
         const { encodeTurns, decodeTurns, settleGuesses, formatGuess, throughCount } = require("./guessTheNumber");
         const { randInt } = require("./random");
         expect(decodeTurns(encodeTurns([2, 1, 3]))).toEqual([2, 1, 3]);
-        expect([2, 3, 4, 5, 6, 9, 10, 11, 16].map(throughCount)).toEqual([1, 2, 3, 3, 4, 5, 6, 6, 9]);
-        // four in it, three go through: numbers 1-3 go to HG2, HG3, HG1 (HG4 out); then three in it, two go through
-        // (HG1, HG2; HG3 out); then the last two, and HG2 gets it first
+        expect([2, 3, 4, 5, 6, 7, 9, 10, 11, 16].map(throughCount)).toEqual([1, 2, 2, 3, 3, 4, 5, 5, 6, 8]);
+        // four in it, two go through: numbers 1 and 2 go to HG2 and HG3 (HG1 and HG4 out); then the last two, and HG2
+        // gets it first
         const settled = settleGuesses([
-            { id: 1, score: encodeTurns([2, 2, 1, 1, 4]) },
-            { id: 2, score: encodeTurns([1, 2, 1, 1]) },
-            { id: 3, score: encodeTurns([3, 1, 3, 2]) },
-            { id: 4, score: encodeTurns([4, 3, 2]) },
+            { id: 1, score: encodeTurns([2, 2]) },
+            { id: 2, score: encodeTurns([1, 1]) },
+            { id: 3, score: encodeTurns([3, 1, 3]) },
+            { id: 4, score: encodeTurns([4, 3]) },
         ]);
         expect(formatGuess(settled[2])).toBe("🏆 last one standing");
-        expect(formatGuess(settled[1])).toBe("out in round 3");
         expect(formatGuess(settled[3])).toBe("out in round 2");
+        expect(formatGuess(settled[1])).toBe("out in round 1");
         expect(formatGuess(settled[4])).toBe("out in round 1");
         // two on the same guess with room for both: both through
         const both = settleGuesses([
@@ -758,9 +758,15 @@ describe("after each round: your answer, everyone else's, then the right one", (
             expect(m.finished).toEqual([encodeTurns([3, 1, 2])]);
             m.done();
 
-            // four in it, three go through: the player gets the first number and waits while the others play theirs
-            const w = await mount("guess-the-number", 7, [encodeTurns([2, 1, 2]), encodeTurns([3, 2, 1]), encodeTurns([4, 3, 2])]);
+            // five in it, three go through: the player gets the first number and waits while the others play theirs
+            const w = await mount("guess-the-number", 7, [
+                encodeTurns([2, 1, 2]),
+                encodeTurns([3, 2, 1]),
+                encodeTurns([4, 3, 2]),
+                encodeTurns([4, 4, 3]),
+            ]);
             const [a2, b2, c2] = w.opponents.map((o) => o.hg.name);
+            expect(w.container.textContent).toContain("3 more spots this round");
             await type(w, String(secrets[0]));
             expect(w.container.textContent).toContain("You're through to the next round");
             await w.click("Wait for the others");
