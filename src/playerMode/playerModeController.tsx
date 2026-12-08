@@ -54,6 +54,7 @@ import { montageLines } from "./social/montage";
 import { seasonAwards, seasonStats } from "./social/awards";
 import { listNames } from "../utils/listStrings";
 import { HOH, POV, VETO } from "./terms";
+import { HoHVote } from "../model/logging/voteType";
 import { final2Partners, reveal, shiftTrust, openPledges, pledge, promisedVotes, settleFinalPledges, settleNominationPledges } from "./social/promises";
 import { WhyTheyDidIt } from "./ui/weekReview";
 import { recordSeason, SeasonSummary } from "../career/career";
@@ -1293,7 +1294,11 @@ export class PlayerModeController extends ControllerHouse {
         const gsAtStart = s.gameState;
         const hoh = getById(gsAtStart, s.week.hohId!);
         const noms = s.week.nomineeIds!.map((id) => getById(gsAtStart, id));
-        const voters = exclude(nonEvictedHouseguests(gsAtStart), [hoh, ...noms]);
+        // the Overthrow: the HoH has been dethroned, so they vote like everyone else, and whoever overthrew them
+        // takes their place tonight (no vote, but they break a tie)
+        const usurper = s.week.overthrowBy !== undefined && !getById(gsAtStart, s.week.overthrowBy).isEvicted ? getById(gsAtStart, s.week.overthrowBy) : undefined;
+        const chair = usurper || hoh;
+        const voters = exclude(nonEvictedHouseguests(gsAtStart), [chair, ...noms]);
         const votes: { [voterId: number]: number } = {};
         const botBetrayals: [number, number][] = [];
         voters.forEach((voter) => {
@@ -1308,14 +1313,15 @@ export class PlayerModeController extends ControllerHouse {
         const adjustNotes: string[] = [];
         const counted = (id: number) => Object.values(votes).filter((v) => v === id).length + (adjust[id] || 0);
         const generate = (tieBreak?: number) => {
-            const [gs, scene] = generateEvictionScene(gsAtStart, [hoh], noms, {
+            const [gs, scene] = generateEvictionScene(gsAtStart, [chair], noms, {
                 votingTo: "Evict",
                 forcedVotes: votes,
                 forcedTieBreak: tieBreak,
                 hideVoters: true,
                 voteAdjustments: adjust,
                 adjustmentNotes: adjustNotes,
-                secretTieBreaker: !!s.week.secretHoh,
+                secretTieBreaker: !usurper && !!s.week.secretHoh,
+                tieBreaker: usurper ? { hg: usurper, text: `the one who used the ${POWERS.overthrow.name}`, voteType: (id) => new HoHVote(id) } : undefined,
             });
             const ctx = { ...this.reasonContext, gs: gsAtStart };
             const voteWhy: { [voterId: number]: { t: number; why: string } } = {};
@@ -1384,13 +1390,15 @@ export class PlayerModeController extends ControllerHouse {
             const counts = noms.map((n) => counted(n.id));
             const max = Math.max(...counts);
             const tied = noms.filter((_, i) => counts[i] === max);
-            if (tied.length > 1 && this.isHuman(hoh)) {
-                this.privately(hoh.id, `${hoh.name}, Head of Household`, () =>
+            if (tied.length > 1 && this.isHuman(chair)) {
+                this.privately(chair.id, usurper ? `${chair.name}, you overthrew the ${HOH}` : `${chair.name}, Head of Household`, () =>
                     this.show({
                         kind: "choose",
-                        actorId: hoh.id,
+                        actorId: chair.id,
                         title: "Tie Breaker",
-                        text: "The vote is tied! As Head of Household, you must cast the deciding vote to evict.",
+                        text: usurper
+                            ? `The vote is tied! You overthrew the ${HOH} tonight, so you must cast the deciding vote to evict.`
+                            : "The vote is tied! As Head of Household, you must cast the deciding vote to evict.",
                         options: tied,
                         count: 1,
                         confirmLabel: "Evict",

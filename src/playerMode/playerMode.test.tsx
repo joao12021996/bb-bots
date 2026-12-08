@@ -3289,6 +3289,44 @@ describe("secret powers", () => {
         expect(controller.state.announce![0].lines[0]).toContain(`${controller.player(7).name} used the Overthrow`);
     });
 
+    it("Overthrow: the dethroned HoH votes like everyone else, and whoever overthrew them breaks a tie", () => {
+        // a player HoH who was overthrown: asked to vote, never to break the tie
+        const dethroned = withPowers([{ id: "overthrow", week: 1, holderId: 7, used: true }], 9);
+        dethroned.controller.state.week.hohId = 0;
+        dethroned.controller.state.week.overthrowBy = 7;
+        dethroned.controller.state.week.nomineeIds = [1, 2];
+        (dethroned.controller as any).eviction();
+        let p = dethroned.prompt();
+        if (p.kind === "handoff") p.next();
+        p = dethroned.prompt();
+        expect(p.kind === "choose" && p.title).toBe("Live Eviction");
+        // the player who used it: no vote, and the tie is theirs to break
+        const usurper = withPowers([{ id: "overthrow", week: 1, holderId: 0, used: true }], 9);
+        const c = usurper.controller;
+        c.state.week.hohId = 3;
+        c.state.week.overthrowBy = 0;
+        c.state.week.nomineeIds = [1, 2];
+        // six voters (the dethroned HoH among them), split three and three
+        const voted: number[] = [];
+        (c as any).intendedVote = (_gs: any, voter: any) => {
+            voted.push(voter.id);
+            return { id: [3, 4, 5].includes(voter.id) ? 1 : 2 };
+        };
+        (c as any).eviction();
+        p = usurper.prompt();
+        if (p.kind === "handoff") p.next();
+        p = usurper.prompt();
+        expect(p.kind === "choose" && p.title).toBe("Tie Breaker");
+        if (p.kind === "choose") {
+            expect(p.actorId).toBe(0);
+            expect(p.text).toContain("overthrew");
+            p.resolve([1]);
+        }
+        expect(getById(c.gameState, 1).isEvicted).toBe(true);
+        expect(voted).toContain(3);
+        expect(voted).not.toContain(0);
+    });
+
     it("Extra Vote and Vote Nullifier change the count, and the eviction follows the new count", () => {
         const { controller } = withPowers([
             { id: "extraVote", week: 1, holderId: 5 },
