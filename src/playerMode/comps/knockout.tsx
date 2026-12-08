@@ -27,6 +27,15 @@ export function KnockoutBoard(props: {
     player?: (id: number) => Houseguest;
     onDone: () => void;
 }) {
+    // Tainted Wine: what happened is told only once the glass has been seen drunk
+    const [playedSip, setPlayedSip] = React.useState<Sip | undefined>(undefined);
+    const told = !props.sip || playedSip === props.sip;
+    const sip = props.sip;
+    // until then, whoever that glass knocked out still stands with the rest
+    const justOut = !told && sip && sip.out ? sip.victimId : undefined;
+    const remaining = justOut === undefined ? props.remaining : [...props.remaining, ...props.out.filter((hg) => hg.id === justOut)];
+    const out = props.out.filter((hg) => hg.id !== justOut);
+    const winner = told ? props.winner : undefined;
     return (
         <Panel>
             <div className="bbb-comp-header">
@@ -34,29 +43,38 @@ export function KnockoutBoard(props: {
                 <Title>{props.name || "Knockout"}</Title>
                 <Subtle>{props.title}</Subtle>
             </div>
-            {props.winner && (
+            {winner && (
                 <div className="bbb-winner">
-                    <img src={props.winner.imageURL} alt="" />
+                    <img src={winner.imageURL} alt="" />
                     <div>
                         <div className="bbb-winner-label">🏆 Winner</div>
                         <div className="bbb-winner-name">
-                            {props.winner.name}
+                            {winner.name}
                             {props.youWon ? " (you!)" : ""}
                         </div>
                     </div>
                 </div>
             )}
-            {props.sip && props.player && <WineSip sip={props.sip} pourer={props.player(props.sip.pourerId)} drinker={props.player(props.sip.drinkerId)} />}
-            <div className="bbb-log">
-                {props.lines.map((line, i) => (
-                    <p key={i}>{line}</p>
-                ))}
-            </div>
+            {props.sip && props.player && (
+                <WineSip
+                    sip={props.sip}
+                    pourer={props.player(props.sip.pourerId)}
+                    drinker={props.player(props.sip.drinkerId)}
+                    onPlayed={() => setPlayedSip(sip)}
+                />
+            )}
+            {told && (
+                <div className="bbb-log">
+                    {props.lines.map((line, i) => (
+                        <p key={i}>{line}</p>
+                    ))}
+                </div>
+            )}
             <Grid>
-                {props.remaining.map((hg) => (
-                    <Face key={hg.id} hg={hg} small={true} caption={(props.captions && props.captions[hg.id]) || "still in"} />
+                {remaining.map((hg) => (
+                    <Face key={hg.id} hg={hg} small={true} caption={told ? (props.captions && props.captions[hg.id]) || "still in" : "…"} />
                 ))}
-                {props.out.map((hg) => (
+                {out.map((hg) => (
                     <Face key={hg.id} hg={hg} small={true} dim={true} caption="out" />
                 ))}
             </Grid>

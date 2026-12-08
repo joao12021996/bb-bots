@@ -73,9 +73,27 @@ function Figure(props: { hg: Houseguest; side: "left" | "right"; role: Role }) {
     );
 }
 
-export function WineSip(props: { sip: Sip; pourer: Houseguest; drinker: Houseguest }) {
-    const { sip } = props;
+// how long the animation runs, to the last fall (see .bbb-sip-* in player-mode.css)
+const PLAY_MS = 3900;
+
+function reducedMotion(): boolean {
+    return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+// onPlayed: called once the first take has played, so the board can say what happened only after it's been seen
+export function WineSip(props: { sip: Sip; pourer: Houseguest; drinker: Houseguest; onPlayed?: () => void }) {
+    const { sip, onPlayed } = props;
     const [take, setTake] = React.useState(0);
+    const [played, setPlayed] = React.useState(false);
+    React.useEffect(() => {
+        setPlayed(false);
+        const t = setTimeout(() => {
+            setPlayed(true);
+            if (onPlayed) onPlayed();
+        }, reducedMotion() ? 50 : PLAY_MS);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sip]);
     const role = (id: number): Role => (id !== sip.victimId ? "clean" : sip.out ? "out" : "tainted");
     const victim = sip.victimId === props.pourer.id ? props.pourer : props.drinker;
     return (
@@ -87,7 +105,7 @@ export function WineSip(props: { sip: Sip; pourer: Houseguest; drinker: Housegue
                 </span>
                 <Figure hg={props.drinker} side="right" role={role(props.drinker.id)} />
             </div>
-            <div className="bbb-sip-caption">
+            <div className="bbb-sip-caption" style={played ? undefined : { visibility: "hidden" }}>
                 {sip.out ? `☠️ ${victim.name} drank the tainted wine again, and is out!` : `🤢 ${victim.name} drank the tainted wine!`}{" "}
                 <button type="button" className="bbb-sip-replay" onClick={() => setTake(take + 1)}>
                     ↻ Replay
