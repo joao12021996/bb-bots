@@ -508,7 +508,10 @@ function Spectate(props: CompResultsProps) {
 
 function Standings(props: CompResultsProps & { video?: boolean }) {
     const ranked = rankResults(props.results, props.humanIds);
-    const [skipped, setSkipped] = React.useState(props.video === false);
+    // a comp played in rounds: everyone's score was on screen after every round, so there's nothing left to
+    // reveal. No results video, just the winner
+    const staged = isStaged(props.comp);
+    const [skipped, setSkipped] = React.useState(props.video === false || staged);
     const winner = ranked[0];
     const byId = (id: number) => props.participants.find((hg) => hg.id === id)!;
     const isHuman = (id: number) => props.humanIds.includes(id);
@@ -554,10 +557,12 @@ function Standings(props: CompResultsProps & { video?: boolean }) {
                     <div className="bbb-winner">
                         <img src={byId(winner.id).imageURL} alt="" />
                         <div>
-                            <div className="bbb-winner-label">🏆 Winner</div>
+                            <div className="bbb-winner-label">{staged ? "🎉 Congrats!" : "🏆 Winner"}</div>
                             <div className="bbb-winner-name">
-                                {byId(winner.id).name}
-                                {isHuman(winner.id) && props.humanIds.length === 1 ? " (you!)" : ""}
+                                {staged
+                                    ? `${byId(winner.id).name}, ${isHuman(winner.id) && props.humanIds.length === 1 ? "you won!" : "won!"}`
+                                    : byId(winner.id).name}
+                                {!staged && isHuman(winner.id) && props.humanIds.length === 1 ? " (you!)" : ""}
                             </div>
                         </div>
                     </div>

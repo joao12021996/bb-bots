@@ -1041,7 +1041,7 @@ describe("player mode screens", () => {
         expect(c.textContent).toContain("watching from the sidelines");
         expect(c.textContent).toContain("3 still in it");
         click(c, "Skip to the results");
-        expect(c.textContent).toContain("Winner");
+        expect(c.textContent).toContain("Congrats!");
         click(c, "Continue");
         expect(winner).toBe(2);
     });

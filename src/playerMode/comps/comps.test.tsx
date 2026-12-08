@@ -112,10 +112,10 @@ describe("comp runner screens", () => {
                 container
             );
         });
-        expect(container.textContent).toContain("Winner");
+        expect(container.textContent).toContain("Congrats!");
         expect(container.querySelectorAll(".bbb-leaderboard li").length).toBe(4);
-        // the results video plays first (with a Skip); Continue is there all along
-        expect(container.querySelector(".bbb-video .is-top")).not.toBeNull();
+        // a comp played in rounds (the scores were on screen after each one): no results video, just the winner
+        expect(container.querySelector(".bbb-video .is-top")).toBeNull();
         await act(async () => {
             Array.from(container.querySelectorAll("button"))
                 .find((b) => b.textContent === "Continue")!

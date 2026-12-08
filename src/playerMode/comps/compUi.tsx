@@ -420,6 +420,14 @@ export function KnockoutPause(props: {
     const rivals = useRivalsPlaying(); // online: players still playing may still be in
     const b = props.boards;
     const won = still.length === 0 && !rivals && props.opponents.length > 0 && !(b && b.failed);
+    // the last one standing: the comp's over, on its own after a moment (or straight away with Finish)
+    const { onWin } = props;
+    React.useEffect(() => {
+        if (!won) return;
+        const t = setTimeout(onWin, b ? boardsDoneAt(props.cleared) * 1000 + 2500 : 2500);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [won]);
     const face = (o: { hg: { id: number; name: string; imageURL: string } }, isOut: boolean) => (
         <div key={o.hg.id} className={`bbb-answer ${isOut ? "is-wrong" : "is-right"}`}>
             <img src={o.hg.imageURL} alt="" />
