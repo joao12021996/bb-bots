@@ -323,6 +323,20 @@ export function BotTalkPanel(props: {
                         🏅 Ask them not to use the veto
                     </button>
                 )}
+                {campaign &&
+                    !iAmNominee &&
+                    botVotes &&
+                    nomineeIds.length >= 2 &&
+                    nomineeIds.map((id) => (
+                        <button
+                            key={`ask-${id}`}
+                            type="button"
+                            className={chip("warning")}
+                            onClick={() => doAction(`I'm voting out ${name(id)}. Will you vote with me?`, { kind: "voteAsk", botId, targetId: id })}
+                        >
+                            🗳️ Ask them to vote out {name(id)}
+                        </button>
+                    ))}
                 {campaign && iAmNominee && botVotes && (
                     <>
                         <button

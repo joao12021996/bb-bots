@@ -57,6 +57,7 @@ import { feelingReply, mentionsIn, opinionReply, readMessage, Reply, TALK_MAX_LE
 import {
     acceptFinal2,
     answerVoteQuestion,
+    askForVote,
     botDealApproaches,
     offerFinal2,
     offerVoteDeal,
@@ -572,6 +573,19 @@ export abstract class ControllerSocial extends ControllerComps {
                     good: true,
                 };
             });
+        } else if (approach.kind === "voteAsk") {
+            const target = this.player(approach.targetId).name;
+            outcome = this.mutate((gs) => {
+                if (!accept) {
+                    shiftRelationship(gs, actor.id, from.id, -0.02);
+                    return { text: `You didn't tell ${from.name} how you're voting.`, good: false };
+                }
+                (this.state.week.nomineeIds || [])
+                    .filter((id) => id !== approach.targetId)
+                    .forEach((id) => pledge(this.ledger, "vote", actor.id, id, gs.phase));
+                shiftRelationship(gs, actor.id, from.id, 0.04);
+                return { text: `You told ${from.name} you'll vote out ${target}. They'll hold you to it.`, good: true };
+            });
         } else if (approach.kind === "votePlea") {
             outcome = this.mutate((gs) => {
                 if (!accept) {
@@ -612,6 +626,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 return this.say(from, "final2", "approach");
             case "votePlea":
                 return `${this.say(from, "votePlea", "approach")} If I win ${HOH}, you're safe. Can I count on your vote?`;
+            case "voteAsk":
+                return `I'm voting out ${this.player(approach.targetId).name} this week. Are you with me?`;
             case "vetoPlea":
                 return `You've got the ${VETO}, and I'm on the block. Please, use it on me. I won't forget it.`;
             case "vetoKeep":
@@ -887,6 +903,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 return offerVoteDeal(gs, this.ledger, actorId, action.botId, week);
             case "pity":
                 return pityPitch(gs, actorId, action.botId);
+            case "voteAsk":
+                return askForVote(gs, this.ledger, actorId, action.botId, action.targetId, noms, week, this.allyIds(actorId).includes(action.botId));
             case "tellVote":
                 return tellVote(gs, this.ledger, actorId, action.botId, action.targetId, noms, week, this.voteOf(gs, action.botId, noms));
             case "tellTarget":
@@ -1325,6 +1343,7 @@ export abstract class ControllerSocial extends ControllerComps {
                 voteDeal: ["accept", "decline"],
                 pity: ["pityYes", "decline"],
                 tellVote: ["heard", "listen"],
+                voteAsk: ["accept", "decline"],
                 tellTarget: ["heard", "listen"],
                 vetoCase: ["vetoYes", "vetoNo"],
                 final3: ["accept", "decline"],

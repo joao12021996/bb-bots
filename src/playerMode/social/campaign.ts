@@ -232,6 +232,29 @@ export function rumorFor(gs: MutableGameState, targetId: number, voterIds: numbe
     return [...candidates].sort((a, b) => target.relationships[a] - target.relationships[b])[0];
 }
 
+export type DealApproach = { kind: "final2"; fromId: number } | { kind: "votePlea"; fromId: number } | { kind: "voteAsk"; fromId: number; targetId: number };
+
+// "Vote out X with me": a bot weighs it up. It goes along with someone it likes and trusts, an ally most of all,
+// and more easily if it didn't like X anyway; never against someone it's close to. A yes is a promise (a vote
+// pledge not to vote out the other nominees), kept as often as the bot keeps its word.
+export function askForVote(gs: MutableGameState, ledger: Ledger, actorId: number, botId: number, targetId: number, nomineeIds: number[], week: number, ally: boolean): SocialOutcome {
+    const bot = getById(gs, botId);
+    const actor = getById(gs, actorId);
+    const target = getById(gs, targetId);
+    if (!nomineeIds.includes(targetId)) return { text: `${target.name} isn't on the block.`, good: false };
+    const others = nomineeIds.filter((id) => id !== targetId);
+    // how much it already leans against the target, compared with the other nominees
+    const lean = Math.min(...others.map((id) => bot.relationships[id])) - bot.relationships[targetId];
+    const p = clamp((0.25 + 0.5 * bot.relationships[actorId] + (ally ? 0.2 : 0) + 0.5 * lean) * socialFactor(actor) * belief(ledger, botId, actorId), 0.05, 0.9);
+    if (bot.relationships[targetId] > 0.5 || rand() >= p) {
+        shiftRelationship(gs, actorId, botId, -0.02);
+        return { text: `${bot.name} wouldn't say how they're voting.`, good: false };
+    }
+    others.forEach((id) => pledge(ledger, "vote", botId, id, week));
+    shiftRelationship(gs, actorId, botId, 0.03);
+    return { text: `${bot.name} is with you: they'll vote out ${target.name}.`, good: true };
+}
+
 // Bots approach players with deals: final-two offers from close friends, and nominees asking for votes.
 export function botDealApproaches(
     gs: MutableGameState,
@@ -241,8 +264,9 @@ export function botDealApproaches(
     nomineeIds: number[],
     campaign: boolean,
     hohId?: number
-): ({ kind: "final2"; fromId: number } | { kind: "votePlea"; fromId: number })[] {
-    const out: ({ kind: "final2"; fromId: number } | { kind: "votePlea"; fromId: number })[] = [];
+): DealApproach[] {
+    const out: DealApproach[] = [];
+    let asks = 0;
     const house = nonEvictedHouseguests(gs);
     const voter = humanId !== hohId && !nomineeIds.includes(humanId);
     house
@@ -252,6 +276,15 @@ export function botDealApproaches(
             if (campaign && voter && nomineeIds.includes(bot.id) && rand() < clamp(0.3 + 0.04 * getSocial(bot) + 0.3 * rel, 0.1, 0.9)) {
                 out.push({ kind: "votePlea", fromId: bot.id });
                 return;
+            }
+            // someone not on the block, rounding up votes against the nominee it wants gone
+            if (campaign && voter && !nomineeIds.includes(bot.id) && nomineeIds.length >= 2 && asks < 2 && rel > 0.05) {
+                const target = [...nomineeIds].sort((a, b) => bot.relationships[a] - bot.relationships[b])[0];
+                if (rand() < clamp(0.1 + 0.02 * getSocial(bot) + 0.25 * rel, 0.05, 0.5)) {
+                    asks++;
+                    out.push({ kind: "voteAsk", fromId: bot.id, targetId: target });
+                    return;
+                }
             }
             if (house.length >= 4 && house.length <= 10 && rel > 0.45 && !hasFinal2(ledger, bot.id, humanId)) {
                 if (final2Partners(ledger, bot.id).length === 0 && rand() < 0.15) out.push({ kind: "final2", fromId: bot.id });

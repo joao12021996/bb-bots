@@ -1153,7 +1153,9 @@ export class NetSession {
     // out, the show is all bots, and any of them may move it on.
     private continuers(): number[] {
         const c = this.controller;
-        const here = this.here().filter((id) => !(c && c.isRuleBreaker(id)));
+        // a player a bot is still playing for (back halfway through a comp) doesn't hold up a shared screen: their
+        // device shows the bot finishing, with no Continue to press
+        const here = this.here().filter((id) => !(c && (c.isRuleBreaker(id) || c.isAutopilot(id))));
         const inHouse = here.filter((id) => !c || !getById(c.gameState, id) || !getById(c.gameState, id).isEvicted);
         return inHouse.length > 0 ? inHouse : here;
     }

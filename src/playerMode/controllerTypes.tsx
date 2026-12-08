@@ -46,6 +46,7 @@ export const APPROACH_ANSWERS: { [kind: string]: [string, string] } = {
     invite: ["I'm in!", "No thanks."],
     final2: ["Deal. You and me.", "Not yet."],
     votePlea: ["You have my vote.", "I can't promise that."],
+    voteAsk: ["I'm with you.", "I haven't decided."],
     vetoPlea: ["I'll use it on you.", "I can't promise that."],
     vetoKeep: ["They'll stay the same.", "I'm keeping my options open."],
 };

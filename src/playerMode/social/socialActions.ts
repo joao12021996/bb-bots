@@ -17,6 +17,7 @@ export type DealAction =
     | { kind: "voteDeal"; botId: number } // a nominee: "vote to keep me, and you're safe if I win HoH"
     | { kind: "pity"; botId: number } // a nominee's pity pitch
     | { kind: "tellVote"; botId: number; targetId: number } // "I'm voting to evict X" (true or not)
+    | { kind: "voteAsk"; botId: number; targetId: number } // "vote out X with me"
     | { kind: "tellTarget"; botId: number; targetId: number } // the HoH: "the target is X" (true or not)
     | { kind: "flirt"; botId: number } // maybe the start of a showmance
     | { kind: "confront"; botId: number } // a blow-up: the house picks sides
@@ -30,7 +31,7 @@ export type DealAction =
     | { kind: "final3"; botId: number; targetId: number }
     | { kind: "juryCase"; botId: number };
 
-export const DEAL_KINDS = ["final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
+export const DEAL_KINDS = ["voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
 
 export function isDealAction(action: SocialAction): action is DealAction {
     return DEAL_KINDS.includes(action.kind);
@@ -60,6 +61,7 @@ export type Approach =
     | { kind: "invite"; fromId: number; allianceId?: number; name: string } // join an alliance (or start one)
     | { kind: "final2"; fromId: number } // "you and me, final two"
     | { kind: "votePlea"; fromId: number } // a nominee: "keep me, and you're safe if I win HoH"
+    | { kind: "voteAsk"; fromId: number; targetId: number } // anyone: "vote out X with me"
     | { kind: "vetoPlea"; fromId: number } // a nominee, to the veto holder: "use it on me"
     | { kind: "vetoKeep"; fromId: number } // the HoH, to the veto holder: "keep the nominations the same"
     | { kind: "sides"; fromId: number; otherId: number }; // a blow-up between two houseguests: pick a side

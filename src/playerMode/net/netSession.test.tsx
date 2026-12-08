@@ -841,10 +841,14 @@ describe("online play", () => {
         all = [host, clients[0], back];
         expect(back.localPlayerId).toBe(6);
         // back halfway through a comp: the bot finishes it first
-        for (let i = 0; i < 500 && host.controller!.compOn(); i++) step(hub, all);
+        // (a Memory Duel's 12 pairs take a while)
+        for (let i = 0; i < 3000 && host.controller!.compOn(); i++) step(hub, all);
         jest.advanceTimersByTime(2000);
         hub.flush();
         expect(host.controller!.isAutopilot(6)).toBe(false);
+        // (a device that missed an input fetches the season again after a few seconds)
+        jest.advanceTimersByTime(5000);
+        hub.flush();
         settle(hub, host);
         expectInSync(all);
         let guard = 0;

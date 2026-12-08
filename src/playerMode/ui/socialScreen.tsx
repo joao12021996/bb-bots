@@ -139,6 +139,22 @@ function ApproachCard(props: {
                 </button>
             </>
         );
+    } else if (approach.kind === "voteAsk") {
+        text = (
+            <>
+                <b>{from.name}</b> is rounding up votes: "{controller.approachText(approach)}"
+            </>
+        );
+        buttons = (
+            <>
+                <button type="button" className="button is-small is-success" onClick={() => props.onAnswer(true)}>
+                    🗳️ I'm with you
+                </button>
+                <button type="button" className="button is-small is-light" onClick={() => props.onAnswer(false)}>
+                    Haven't decided
+                </button>
+            </>
+        );
     } else if (approach.kind === "votePlea") {
         text = (
             <>

@@ -31,7 +31,7 @@ import {
     settleFinalPledges,
     settleNominationPledges,
 } from "./social/promises";
-import { answerVoteQuestion, blameVote, offerFinal2, tellVote } from "./social/campaign";
+import { answerVoteQuestion, askForVote, blameVote, botDealApproaches, offerFinal2, tellVote } from "./social/campaign";
 import { apparentRelationship, assignPersonalities, PERSONALITY_IDS, voice } from "./social/personality";
 import { botShowmances, flirt } from "./social/showmance";
 import { reveal, shiftTrust, trustOf } from "./social/promises";
@@ -1035,6 +1035,44 @@ describe("HoH room one-on-ones", () => {
         expect(friend.traps).toBe(0);
         const enemy = offer(-0.6);
         expect(enemy.traps).toBeGreaterThan(30);
+    });
+
+    it("asking someone to vote out a nominee: a friend usually goes along (a promise), never against someone they're close to", () => {
+        const { promisedVotes } = require("./social/promises");
+        const tally = (friendly: number, likesTarget: number) => {
+            let yes = 0;
+            for (let seed = 0; seed < 60; seed++) {
+                const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+                const ledger = emptyLedger();
+                getById(gs, 1).relationships[0] = friendly;
+                getById(gs, 0).relationships[1] = friendly;
+                getById(gs, 1).relationships[5] = likesTarget;
+                getById(gs, 5).relationships[1] = likesTarget;
+                rng().seed(seed);
+                const out = askForVote(gs, ledger, 0, 1, 5, [5, 6], gs.phase, false);
+                if (out.good) {
+                    yes++;
+                    // a promise not to vote out the other nominee
+                    expect(promisedVotes(ledger, 1, gs.phase)).toEqual([6]);
+                }
+            }
+            return yes;
+        };
+        expect(tally(0.7, -0.3)).toBeGreaterThan(40);
+        expect(tally(0.7, 0.7)).toBe(0);
+        expect(tally(-0.5, 0)).toBeLessThan(tally(0.7, 0));
+        // and bots come round asking players to vote with them
+        let asks = 0;
+        for (let seed = 0; seed < 30; seed++) {
+            const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+            for (let id = 1; id < 10; id++) {
+                getById(gs, id).relationships[0] = 0.6;
+                getById(gs, 0).relationships[id] = 0.6;
+            }
+            rng().seed(seed);
+            asks += botDealApproaches(gs, emptyLedger(), 0, [0], [5, 6], true, 4).filter((a) => a.kind === "voteAsk").length;
+        }
+        expect(asks).toBeGreaterThan(0);
     });
 
     it("breaking a promise made in the HoH room costs the player, and ends the deal", () => {
