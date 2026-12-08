@@ -1,7 +1,8 @@
 import React from "react";
 import { rng } from "../../utils";
 import { BigButton, Subtle, Title } from "../ui/common";
-import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
+import { BotPlay, CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
+import { hedged, leaderOf, Outcomes, StandingsPlay } from "./standings";
 import { AnswerReveal, bestOf, Reveal, revealRows, rightSoFar, sumSoFar } from "./compUi";
 import { chance, gaussian, Rand, randInt, seededRand } from "./random";
 
@@ -263,18 +264,51 @@ export function bankRoll(rand: Rand, first: boolean): number {
     return first ? randInt(rand, 2, 6) : randInt(rand, 1, 6);
 }
 
-// Where a bot banks: it keeps rolling while it thinks a roll is worth the risk. A roll after the first busts one
-// time in six and loses the pot in hand; the other five it adds 4 on average. So a roll is worth it while
-// pot / 6 < 4 x 5/6, that is, below a pot of 20. A sharp bot (high Comp score) weighs that right and banks at about
-// 20; the rest misjudge the risk, some too scared to push their luck, others too greedy to stop.
+// Where a bot usually banks. A roll after the first busts one time in six and loses the pot in hand; the other five
+// it adds 4 on average. So a roll is worth it while pot / 6 < 4 x 5/6, that is, below a pot of 20, and banking at
+// 20 or 21 scores the most (9.77 a round). A perfect bot banks at 20; a really bad one gets scared and banks at 12.
 export function bankAt(skill: number, noise: Rand): number {
-    const misjudge = Math.exp((0.05 + 0.5 * (1 - skill)) * gaussian(noise));
-    return Math.round(Math.max(6, Math.min(40, 20 / misjudge)));
+    return Math.round(Math.max(10, Math.min(22, 12 + 8 * skill + 2 * (1 - skill) * gaussian(noise))));
+}
+
+// What banking at 20 scores a round, on average: what a player is assumed to score (bots can't see them).
+const BANK_PAR = 9.77;
+
+// What a round scores banking at `at`: the first roll is safe, then every roll is a 1 (bust) one time in six.
+function bankOutcomes(at: number): Outcomes {
+    const out = new Map<number, number>();
+    const live: number[] = [];
+    for (let d = 2; d <= 6; d++) live[d] = (live[d] || 0) + 1 / 5;
+    for (let pot = 2; pot < live.length; pot++) {
+        const p = live[pot] || 0;
+        if (p === 0) continue;
+        if (pot >= at) {
+            out.set(pot, (out.get(pot) || 0) + p);
+            continue;
+        }
+        out.set(0, (out.get(0) || 0) + p / 6);
+        for (let d = 2; d <= 6; d++) live[pot + d] = (live[pot + d] || 0) + p / 6;
+    }
+    return Array.from(out.entries());
+}
+
+const BANK_STANDINGS = new StandingsPlay(
+    Array.from({ length: 60 }, (_, i) => i + 1),
+    bankOutcomes,
+    20,
+    150
+);
+
+// This round's mark. In the last two rounds a bot plays the standings: the mark that gives it the best chance of
+// finishing ahead of the leader. Behind, it rolls on for what it needs; well ahead, it banks straight after the
+// first (safe) roll.
+export function bankMark(usual: number, skill: number, round: number, mine: number, leader: number | undefined): number {
+    return hedged(usual, BANK_STANDINGS.best(round, BANK_ROUNDS, mine, leader), skill);
 }
 
 // The pot a bot banks in a round, rolling from `dice`: it always takes the first (safe) roll, then rolls on while
 // the pot in hand is below its mark.
-function botRound(dice: Rand, at: number): number {
+export function botRound(dice: Rand, at: number): number {
     let pot = 0;
     for (let first = true; first || pot < at; first = false) {
         const die = bankRoll(dice, first);
@@ -284,13 +318,38 @@ function botRound(dice: Rand, at: number): number {
     return pot;
 }
 
+// All the bots play together, round by round, each seeing the scores so far. Everyone rolls the same dice in the
+// same order as the players.
+function playBankOrBust(ctx: SimContext, bots: BotPlay[], humanIds: number[]): { [id: number]: SimResult } {
+    const totals: { [id: number]: number } = {};
+    const picks: { [id: number]: number[] } = {};
+    const dice: { [id: number]: Rand } = {};
+    const usual: { [id: number]: number } = {};
+    bots.forEach((b) => {
+        totals[b.id] = 0;
+        picks[b.id] = [];
+        dice[b.id] = seededRand(ctx.seed);
+        usual[b.id] = bankAt(b.skill, b.noise);
+    });
+    for (let round = 0; round < BANK_ROUNDS; round++) {
+        const before = { ...totals };
+        bots.forEach((b) => {
+            const at = bankMark(usual[b.id], b.skill, round, before[b.id], leaderOf(round, before, b.id, humanIds.length, BANK_PAR));
+            const pot = botRound(dice[b.id], at);
+            picks[b.id].push(pot);
+            totals[b.id] += pot;
+        });
+    }
+    const out: { [id: number]: SimResult } = {};
+    bots.forEach((b) => (out[b.id] = { score: totals[b.id], answers: picks[b.id].map((p) => p > 0), picks: picks[b.id] }));
+    return out;
+}
+
+// One bot on its own (a player's stand-in): everyone else counts as a player, at par.
 function simulateBankOrBust(ctx: SimContext, skill: number, noise: Rand): SimResult {
-    // the exact same dice rolls in the same order as the players
-    const dice = seededRand(ctx.seed);
-    const at = bankAt(skill, noise);
-    const picks: number[] = [];
-    for (let r = 0; r < BANK_ROUNDS; r++) picks.push(botRound(dice, at));
-    return { score: picks.reduce((a, b) => a + b, 0), answers: picks.map((p) => p > 0), picks };
+    const id = ctx.playerId ?? -1;
+    const others = ctx.participants.filter((hg) => hg.id !== id).map((hg) => hg.id);
+    return playBankOrBust(ctx, [{ id, skill, noise }], others)[id];
 }
 
 export const BankOrBustComp: CompDefinition = {
@@ -302,6 +361,7 @@ export const BankOrBustComp: CompDefinition = {
     maxSeconds: 120,
     Component: BankOrBust,
     simulate: simulateBankOrBust,
+    simulateAll: playBankOrBust,
     botScore: (p) => {
         // better bots know when to stop (around 20)
         const at = bankAt(p, botRand);

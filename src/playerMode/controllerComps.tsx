@@ -170,17 +170,27 @@ export abstract class ControllerComps extends ControllerCore {
     // Some bots throw the comp: they'd rather not win it (see throwing.ts).
     protected simulateBots(comp: CompDefinition, participants: Houseguest[], seed: number, role: CompRole): CompResult[] {
         const ctx = { seed, gameState: this.gameState, history: this.compHistory, participants };
-        return participants
+        const bots = participants
             .filter((hg) => !this.isHuman(hg))
             .map((hg) => {
                 const info = this.traitsOf(hg.id);
                 const throwing = throwChance(this.gameState, this.book, hg, role, this.state.week, this.throwScore(hg.id)) * (info ? info.throws : 1);
                 const threw = Math.abs(rng().randomFloat()) < throwing;
                 const percentile = Math.max(0, Math.min(1, this.botSkill(hg) + this.compBoost(hg.id, comp, seed)));
-                const skill = percentile * (threw ? THROW_EFFORT : 1);
-                const result = comp.simulate({ ...ctx, playerId: hg.id }, skill, seededRand(hashcode(`${seed}:bot:${hg.id}`)));
-                return { id: hg.id, score: result.score, answers: result.answers, picks: result.picks, threw };
+                return { id: hg.id, skill: percentile * (threw ? THROW_EFFORT : 1), threw, noise: seededRand(hashcode(`${seed}:bot:${hg.id}`)) };
             });
+        // the dice comps: the bots play together, and play the standings
+        const together = comp.simulateAll
+            ? comp.simulateAll(
+                  ctx,
+                  bots,
+                  participants.filter((hg) => this.isHuman(hg)).map((hg) => hg.id)
+              )
+            : undefined;
+        return bots.map((b) => {
+            const result = together ? together[b.id] : comp.simulate({ ...ctx, playerId: b.id }, b.skill, b.noise);
+            return { id: b.id, score: result.score, answers: result.answers, picks: result.picks, threw: b.threw };
+        });
     }
 
     // Deals on the wall in an endurance HoH comp: "drop and you're safe this week". Whoever ends up HoH owes

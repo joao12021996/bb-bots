@@ -53,23 +53,30 @@ describe("Mystery Doors, Lucky Dice, Roll Call and Hot Hands", () => {
         expect(average("lucky-dice", 1)).toBeGreaterThan(average("lucky-dice", 0));
     });
 
-    it("Lucky Dice: each bot decides what a good roll is; sharp ones keep a 7, the rest chase bigger numbers", () => {
+    it("Lucky Dice: a perfect bot keeps 8 and up, worse ones chase bigger numbers; in the last two rolls they play the standings", () => {
+        const { diceMark } = require("./moreComps");
         const marks = (skill: number) => Array.from({ length: 200 }, (_, i) => keepFrom(skill, seededRand(i)));
         const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-        marks(1).forEach((m) => expect(m).toBeGreaterThanOrEqual(7));
-        [...marks(0), ...marks(0.5)].forEach((m) => expect(m).toBeLessThanOrEqual(10));
-        expect(avg(marks(1))).toBeLessThan(7.5);
-        expect(avg(marks(0))).toBeGreaterThan(9);
-        // every roll at or above the bot's mark is kept, everything below is rerolled
+        marks(1).forEach((m) => expect(m).toBe(8));
+        expect(avg(marks(0))).toBeGreaterThan(9.5);
+        // with nobody else playing, every roll at or above the bot's mark is kept, everything below is rerolled
         const rounds = diceFor(seededRand(4), 3);
         const mark = keepFrom(0.2, seededRand(8));
-        const r = compById("lucky-dice").simulate({ ...ctx(4), playerId: 3 }, 0.2, seededRand(8));
+        const r = compById("lucky-dice").simulate({ ...ctx(4), participants: [], playerId: 3 }, 0.2, seededRand(8));
         rounds.forEach((round, i) => {
             const first = round.first[0] + round.first[1];
             expect(r.picks![i]).toBe(first >= mark ? first : round.again[0] + round.again[1]);
         });
         // no right or wrong calls: only the total
         expect(r.answers).toBeUndefined();
+        // early on: the usual mark
+        expect(diceMark(8, 1, 0, 0, 20)).toBe(8);
+        // the last roll, 5 behind the leader: reroll more (the best chance of finishing ahead)
+        expect(diceMark(8, 1, 4, 30, 35)).toBeGreaterThan(8);
+        // 5 ahead: keep more
+        expect(diceMark(8, 1, 4, 35, 30)).toBeLessThan(8);
+        // a bot that chases big numbers doesn't play the standings at all
+        expect(diceMark(10, 0, 4, 40, 30)).toBe(10);
     });
 
     it("Lucky Dice: everyone rolls their own dice (the same ones after a reload)", () => {

@@ -23,6 +23,13 @@ export interface SimContext {
     playerId?: number; // whose turn this is (a comp where each houseguest gets their own luck, like Lucky Dice)
 }
 
+// A bot in a comp: who, how well it plays (0 to 1), and its own randomness.
+export interface BotPlay {
+    id: number;
+    skill: number;
+    noise: Rand;
+}
+
 export interface SimResult {
     score: number;
     answers?: boolean[];
@@ -92,6 +99,9 @@ export interface CompDefinition {
     // performance percentile from its Comp score (0 = worst, 1 = best); `noise` is the bot's own seeded randomness.
     // Scores are always "higher is better".
     simulate: (ctx: SimContext, skill: number, noise: Rand) => SimResult;
+    // Comps where bots play the standings (the dice comps): all the bots play together, round by round, each seeing
+    // the others' scores so far. Players count as scoring a par each round (bots can't see what they'll do).
+    simulateAll?: (ctx: SimContext, bots: BotPlay[], humanIds: number[]) => { [id: number]: SimResult };
     // A rough score for a given percentile, without playing; used as a fallback (e.g. time ran out with no score).
     botScore: (percentile: number, ctx: { gameState: GameState; history: WeekRecord[] }) => number;
     format: (score: number) => string;

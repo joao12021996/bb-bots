@@ -1,6 +1,7 @@
 import React from "react";
 import { BigButton, formatSeconds, pressable, Subtle, Title } from "../ui/common";
-import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
+import { BotPlay, CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
+import { hedged, leaderOf, Outcomes, StandingsPlay } from "./standings";
 import { AnswerReveal, Reveal, revealRows, sumSoFar, useAnimationFrame } from "./compUi";
 import { chance, clamp, gaussian, Rand, randInt, seededRand, shuffled } from "./random";
 import { hashcode } from "../../utils";
@@ -193,23 +194,68 @@ function LuckyDice(props: CompProps) {
     );
 }
 
-// The lowest roll a bot keeps: 7 for a sharp one, up to 10 for one that chases big numbers.
+// The lowest roll a bot keeps, usually. A reroll averages 7, so keeping 7 or 8 and up is best (both average 39.9
+// over five rolls); a perfect bot keeps 8 and up. The worse the bot, the more it chases big numbers: up to 10.
 export function keepFrom(skill: number, noise: Rand): number {
-    return Math.round(clamp(7 + 3 * (1 - skill) + 0.6 * gaussian(noise), 7, 10));
+    return Math.round(clamp(8 + 2 * (1 - skill) + 0.6 * (1 - skill) * gaussian(noise), 7, 12));
 }
 
-function simulateLuckyDice(ctx: SimContext, skill: number, noise: Rand): SimResult {
-    const rounds = diceFor(seededRand(ctx.seed), ctx.playerId ?? -1);
-    const picks: number[] = [];
-    // Each bot decides what a good roll is, and keeps anything at least that good. A reroll averages 7, so a sharp
-    // bot keeps a 7 or better; the rest chase bigger numbers and throw away good rolls (up to keeping only 10+).
-    const goodEnough = keepFrom(skill, noise);
-    rounds.forEach((r) => {
-        const first = r.first[0] + r.first[1];
-        const won = first >= goodEnough ? first : r.again[0] + r.again[1];
-        picks.push(won);
+// What keeping 7 or 8 and up scores a roll, on average: what a player is assumed to score (bots can't see them).
+const DICE_PAR = 7.97;
+
+// What a roll scores keeping `mark` and up (13: always roll again).
+function diceOutcomes(mark: number): Outcomes {
+    const two: number[] = Array(13).fill(0);
+    for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) two[a + b] += 1 / 36;
+    const out: number[] = Array(13).fill(0);
+    for (let f = 2; f <= 12; f++) {
+        if (f >= mark) out[f] += two[f];
+        else for (let g = 2; g <= 12; g++) out[g] += two[f] * two[g];
+    }
+    return out.map((p, s) => [s, p] as [number, number]).filter(([, p]) => p > 0);
+}
+
+const DICE_STANDINGS = new StandingsPlay([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], diceOutcomes, 8, 60);
+
+// This roll's mark. In the last two rolls a bot plays the standings: the mark that gives it the best chance of
+// finishing ahead of the leader (behind, it rerolls more; ahead, it keeps more).
+export function diceMark(usual: number, skill: number, round: number, mine: number, leader: number | undefined): number {
+    return hedged(usual, DICE_STANDINGS.best(round, DICE_ROUNDS, mine, leader), skill);
+}
+
+// All the bots roll together, round by round, each seeing the scores so far.
+function playLuckyDice(ctx: SimContext, bots: BotPlay[], humanIds: number[]): { [id: number]: SimResult } {
+    const totals: { [id: number]: number } = {};
+    const picks: { [id: number]: number[] } = {};
+    const dice: { [id: number]: ReturnType<typeof diceRounds> } = {};
+    const usual: { [id: number]: number } = {};
+    bots.forEach((b) => {
+        totals[b.id] = 0;
+        picks[b.id] = [];
+        dice[b.id] = diceFor(seededRand(ctx.seed), b.id);
+        usual[b.id] = keepFrom(b.skill, b.noise);
     });
-    return { score: picks.reduce((a, b) => a + b, 0), picks };
+    for (let round = 0; round < DICE_ROUNDS; round++) {
+        const before = { ...totals };
+        bots.forEach((b) => {
+            const mark = diceMark(usual[b.id], b.skill, round, before[b.id], leaderOf(round, before, b.id, humanIds.length, DICE_PAR));
+            const r = dice[b.id][round];
+            const first = r.first[0] + r.first[1];
+            const won = first >= mark ? first : r.again[0] + r.again[1];
+            picks[b.id].push(won);
+            totals[b.id] += won;
+        });
+    }
+    const out: { [id: number]: SimResult } = {};
+    bots.forEach((b) => (out[b.id] = { score: totals[b.id], picks: picks[b.id] }));
+    return out;
+}
+
+// One bot on its own (a player's stand-in): everyone else counts as a player, at par.
+function simulateLuckyDice(ctx: SimContext, skill: number, noise: Rand): SimResult {
+    const id = ctx.playerId ?? -1;
+    const others = ctx.participants.filter((hg) => hg.id !== id).map((hg) => hg.id);
+    return playLuckyDice(ctx, [{ id, skill, noise }], others)[id];
 }
 
 export const LuckyDiceComp: CompDefinition = {
@@ -221,6 +267,7 @@ export const LuckyDiceComp: CompDefinition = {
     maxSeconds: 100,
     Component: LuckyDice,
     simulate: simulateLuckyDice,
+    simulateAll: playLuckyDice,
     ownLuck: true,
     botScore: (p) => Math.round(32 + 14 * p),
     format: (s) => `${s} points`,

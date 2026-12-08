@@ -222,25 +222,54 @@ describe("fairness: everyone plays the same comp", () => {
         });
     });
 
-    it("Bank or Bust: bots bank around 20 if they're sharp, and the weaker they are the further off they judge it", () => {
-        const { bankAt, bankRoll } = require("./luckComps");
+    it("Bank or Bust: a perfect bot banks at 20, a really bad one at 12; in the last two rounds they play the standings", () => {
+        const { bankAt, bankMark, bankRoll } = require("./luckComps");
         for (let i = 0; i < 300; i++) expect(bankRoll(seededRand(i), true)).not.toBe(1);
         const marks = (skill: number) => Array.from({ length: 300 }, (_, i) => bankAt(skill, seededRand(i)));
-        const spread = (xs: number[]) => xs.reduce((a, b) => a + Math.abs(b - 20), 0) / xs.length;
-        marks(1).forEach((m: number) => expect(Math.abs(m - 20)).toBeLessThanOrEqual(3));
-        expect(spread(marks(0))).toBeGreaterThan(spread(marks(0.5)));
-        expect(spread(marks(0.5))).toBeGreaterThan(spread(marks(1)));
-        // some weak bots stop too early, some push too far
-        expect(marks(0).some((m: number) => m < 15)).toBe(true);
-        expect(marks(0).some((m: number) => m > 25)).toBe(true);
-        // and it pays off: sharp bots bank more
+        const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+        marks(1).forEach((m: number) => expect(m).toBe(20));
+        expect(Math.abs(avg(marks(0)) - 12)).toBeLessThan(0.6);
+        expect(avg(marks(0.5))).toBeGreaterThan(avg(marks(0)));
+        // early on: the usual mark, whatever the standings
+        expect(bankMark(20, 1, 0, 0, 30)).toBe(20);
+        // the last round, 20 behind the leader: a perfect bot rolls on for more than its usual 20
+        expect(bankMark(20, 1, 4, 10, 30)).toBeGreaterThan(20);
+        // 10 ahead: it banks sooner
+        expect(bankMark(20, 1, 4, 40, 30)).toBeLessThan(20);
+        // the second-to-last round, 5 behind: it pushes a bit more than usual
+        expect(bankMark(20, 1, 3, 25, 30)).toBeGreaterThan(20);
+        // a really bad bot doesn't play the standings at all
+        expect(bankMark(12, 0, 4, 10, 35)).toBe(12);
+        // and banking well pays off: perfect bots bank more than bad ones
         const comp = ALL_COMPS.find((c) => c.id === "bank-or-bust")!;
-        const avg = (skill: number) => {
+        const score = (skill: number) => {
             let t = 0;
             for (let i = 0; i < 400; i++) t += comp.simulate({ seed: i, gameState: game(), history, participants: [] }, skill, seededRand(1000 + i)).score;
             return t / 400;
         };
-        expect(avg(1)).toBeGreaterThan(avg(0));
+        expect(score(1)).toBeGreaterThan(score(0));
+    });
+
+    it("Bank or Bust: playing the standings wins more head-to-heads than always banking at 20", () => {
+        const { bankMark, botRound } = require("./luckComps");
+        let smart = 0;
+        let plain = 0;
+        for (let i = 0; i < 4000; i++) {
+            const a = seededRand(i * 2 + 1);
+            const b = seededRand(i * 2 + 2);
+            let ta = 0;
+            let tb = 0;
+            for (let round = 0; round < 5; round++) {
+                const atA = bankMark(20, 1, round, ta, tb);
+                const pa = botRound(a, atA);
+                tb += botRound(b, 20);
+                ta += pa;
+            }
+            if (ta > tb) smart++;
+            else if (tb > ta) plain++;
+        }
+        // about 59% to 41% (worked out exactly, the best you can do against a bot banking at 20)
+        expect(smart).toBeGreaterThan(plain * 1.25);
     });
 
     it("bots answer exactly the questions the players get", () => {
