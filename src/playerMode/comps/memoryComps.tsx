@@ -78,25 +78,37 @@ function SimonSays(props: CompProps) {
         };
     }, [level, sequence]);
 
+    // the round's over (the last pad, or a wrong one): half a second to see the pad light up before moving on
+    const ending = React.useRef(false);
+    const after = (then: () => void) => {
+        ending.current = true;
+        setTimeout(() => {
+            ending.current = false;
+            if (alive.current) then();
+        }, 500);
+    };
     const tap = (pad: number) => {
-        if (showing) return;
+        if (showing || ending.current) return;
         setLit(pad);
         setTimeout(() => alive.current && setLit(null), 150);
         if (pad !== sequence[input]) {
-            props.finish(level - 1);
+            after(() => props.finish(level - 1));
             return;
         }
         if (input + 1 === level) {
             answering.current += (performance.now() - turnStart.current) / 1000;
             if (level >= SIMON_TOP) {
-                props.finish(speedScore(SIMON_TOP, answering.current));
+                const score = speedScore(SIMON_TOP, answering.current);
+                after(() => props.finish(score));
                 return;
             }
             props.report(level);
-            if (props.opponents.length > 0 || rivals) {
-                if (props.pauseClock) props.pauseClock(true);
-                setCleared(level);
-            } else setLevel(level + 1);
+            after(() => {
+                if (props.opponents.length > 0 || rivals) {
+                    if (props.pauseClock) props.pauseClock(true);
+                    setCleared(level);
+                } else setLevel(level + 1);
+            });
         } else {
             setInput(input + 1);
         }
