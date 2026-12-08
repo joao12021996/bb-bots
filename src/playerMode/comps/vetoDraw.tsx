@@ -33,15 +33,45 @@ export function compRecord(gs: GameState, history: WeekRecord[], id: number): st
     return parts.join(" ");
 }
 
-// A bot's houseguest's choice: whoever helps them most. Friends and allies first, and among them the ones who
-// win comps (someone who'll actually win the Veto, and use it the right way).
+// A bot's houseguest's choice, in this order: friends, then allies, then whoever it doesn't feel strongly about,
+// and enemies last. Among friends and allies, the ones who win comps (they might win the Veto, and use it the right
+// way); among the rest, the ones who don't (they won't win it). An enemy who's done terribly in comps is as safe a
+// pick as a stranger, and an enemy who's a comp beast is never picked if there's anyone else. A bot goes only by
+// how it feels and the comp wins the whole house has seen: never anyone's Social or Comp scores.
 export function botVetoPick(gs: GameState, book: AllianceBook, history: WeekRecord[], chooserId: number, options: number[], rand: Rand): number {
     const chooser = getById(gs, chooserId);
     const allies = alliesOf(book, chooserId);
-    const score = (id: number) =>
-        (chooser.relationships[id] || 0) + (allies.has(id) ? 0.5 : 0) + 0.12 * Math.min(4, compWins(gs, history, id)) + 0.15 * rand();
-    return [...options].sort((x, y) => score(y) - score(x))[0];
+    const feel = (id: number) => chooser.relationships[id] || 0;
+    const wins = (id: number) => compWins(gs, history, id);
+    const beast = (id: number) => wins(id) >= 2;
+    const terrible = (id: number) => wins(id) === 0 && history.length >= 3; // enough comps gone by to tell
+    const tier = (id: number) => {
+        if (feel(id) > FRIEND) return 0;
+        if (allies.has(id)) return 1;
+        if (feel(id) > ENEMY) return 2;
+        if (terrible(id)) return 3; // a weak enemy: as good as a stranger
+        return beast(id) ? 5 : 4;
+    };
+    const tieBreak: { [id: number]: number } = {};
+    options.forEach((id) => (tieBreak[id] = rand()));
+    const rank = (id: number): number[] => {
+        const t = tier(id);
+        // friends and allies: the strongest first; everyone else: the weakest first
+        const strength = t <= 1 ? -wins(id) : wins(id);
+        return [t === 3 ? 2 : t, strength, t === 3 ? 1 : 0, -feel(id), tieBreak[id]];
+    };
+    const cmp = (x: number, y: number) => {
+        const a = rank(x);
+        const b = rank(y);
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+        return 0;
+    };
+    return [...options].sort(cmp)[0];
 }
+
+// how a bot feels about someone, as in feelingLabel: friendly above FRIEND, wary or an enemy at ENEMY or below
+const FRIEND = 0.25;
+const ENEMY = -0.25;
 
 export function drawLine(e: DrawEvent, hohId: number, name: (id: number) => string): string {
     const hoh = name(hohId);

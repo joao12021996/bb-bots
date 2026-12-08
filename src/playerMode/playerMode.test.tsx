@@ -3702,20 +3702,42 @@ describe("the Veto draw", () => {
         expect(playerChose).toBeGreaterThan(0);
     });
 
-    it("bots pick the friend or ally who wins comps", () => {
+    it("bots pick friends, then allies, then strangers, and enemies last: never an enemy who's a comp beast", () => {
         const { botVetoPick } = require("./comps/vetoDraw");
         const gs = new MutableGameState(newGame(10));
         const book = emptyBook();
         createAlliance(gs, book, [1, 2], "Pair");
-        getById(gs, 1).relationships[2] = 0.3;
-        getById(gs, 1).relationships[3] = 0.3;
-        getById(gs, 1).relationships[4] = -0.5;
-        getById(gs, 4).hohWins = 4;
-        // the ally beats a friend who isn't, and an enemy who wins everything
-        expect(botVetoPick(new GameState(gs), book, [], 1, [2, 3, 4], seededRand(1))).toBe(2);
+        const me = getById(gs, 1);
+        [2, 3, 4, 5, 6, 7, 8, 9].forEach((id) => (me.relationships[id] = 0));
+        me.relationships[3] = 0.5; // a friend
+        me.relationships[6] = -0.6; // enemies
+        me.relationships[7] = -0.6;
+        const weeks = [1, 2, 3].map((w) => ({ week: w, nomineeIds: [], evictedIds: [] }));
+        const pick = (options: number[]) => botVetoPick(new GameState(gs), book, weeks, 1, options, seededRand(1));
+        // a friend first, then the ally
+        expect(pick([2, 3, 4])).toBe(3);
+        expect(pick([2, 4, 6])).toBe(2);
         // between two friends, the one who wins comps
-        getById(gs, 3).povWins = 3;
-        getById(gs, 1).relationships[2] = 0.3;
-        expect(botVetoPick(new GameState(gs), emptyBook(), [], 1, [2, 3], seededRand(1))).toBe(3);
+        me.relationships[5] = 0.5;
+        getById(gs, 5).povWins = 2;
+        expect(pick([3, 5])).toBe(5);
+        // a stranger before an enemy who's won a comp, and among strangers the one who doesn't win
+        getById(gs, 6).hohWins = 1;
+        getById(gs, 4).hohWins = 1;
+        expect(pick([4, 6])).toBe(4);
+        expect(pick([4, 8])).toBe(8);
+        // an enemy who's won nothing all season is as safe as a stranger (but a stranger goes first)
+        expect(pick([4, 7])).toBe(7);
+        expect(pick([8, 7])).toBe(8);
+        // never an enemy who's a comp beast while there's anyone else, even another enemy
+        getById(gs, 7).hohWins = 3;
+        expect(pick([6, 7])).toBe(6);
+        // it doesn't see anyone's Social or Comp scores
+        const before = pick([4, 6, 8, 9]);
+        [4, 6, 8, 9].forEach((id) => {
+            (getById(gs, id) as any).social = 10;
+            (getById(gs, id) as any).comp = 10;
+        });
+        expect(pick([4, 6, 8, 9])).toBe(before);
     });
 });
