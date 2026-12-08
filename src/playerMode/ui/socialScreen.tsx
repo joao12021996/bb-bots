@@ -156,6 +156,22 @@ function ApproachCard(props: {
                 </button>
             </>
         );
+    } else if (approach.kind === "throwAsk") {
+        text = (
+            <>
+                <b>{from.name}</b> asks a favour: "{controller.approachText(approach)}"
+            </>
+        );
+        buttons = (
+            <>
+                <button type="button" className="button is-small is-success" onClick={() => props.onAnswer(true)}>
+                    🏳️ I'll throw it
+                </button>
+                <button type="button" className="button is-small is-light" onClick={() => props.onAnswer(false)}>
+                    I'm playing to win
+                </button>
+            </>
+        );
     } else if (approach.kind === "votePlea") {
         text = (
             <>

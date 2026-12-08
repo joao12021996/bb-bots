@@ -232,7 +232,11 @@ export function rumorFor(gs: MutableGameState, targetId: number, voterIds: numbe
     return [...candidates].sort((a, b) => target.relationships[a] - target.relationships[b])[0];
 }
 
-export type DealApproach = { kind: "final2"; fromId: number } | { kind: "votePlea"; fromId: number } | { kind: "voteAsk"; fromId: number; targetId: number };
+export type DealApproach =
+    | { kind: "final2"; fromId: number }
+    | { kind: "votePlea"; fromId: number }
+    | { kind: "voteAsk"; fromId: number; targetId: number }
+    | { kind: "throwAsk"; fromId: number; role: "hoh" | "veto" };
 
 // "Vote out X with me": a bot weighs it up. It goes along with someone it likes and trusts, an ally most of all,
 // and more easily if it didn't like X anyway; never against someone it's close to. A yes is a promise (a vote
@@ -332,10 +336,13 @@ export function botDealApproaches(
     humanIds: number[],
     nomineeIds: number[],
     campaign: boolean,
-    hohId?: number
+    hohId?: number,
+    // a comp coming up a bot could ask the player to throw: the HoH comp (anyone), or the veto (nominees ask)
+    throwRole?: "hoh" | "veto" | null
 ): DealApproach[] {
     const out: DealApproach[] = [];
     let asks = 0;
+    let throwAsks = 0;
     const house = nonEvictedHouseguests(gs);
     const voter = humanId !== hohId && !nomineeIds.includes(humanId);
     house
@@ -352,6 +359,18 @@ export function botDealApproaches(
                 if (rand() < clamp(0.1 + 0.02 * getSocial(bot) + 0.25 * rel, 0.05, 0.5)) {
                     asks++;
                     out.push({ kind: "voteAsk", fromId: bot.id, targetId: target });
+                    return;
+                }
+            }
+            // "throw it for me": a friend who needs the win (the veto: a nominee; the HoH: someone in danger)
+            if (throwRole && throwAsks < 1 && rel > 0.3) {
+                const needs =
+                    throwRole === "veto"
+                        ? nomineeIds.includes(bot.id) && !nomineeIds.includes(humanId)
+                        : house.some((hg) => hg.id !== bot.id && hg.hitList.slice(0, 2).some((e) => e.id === bot.id));
+                if (needs && rand() < clamp(0.08 + 0.3 * rel, 0.05, 0.35)) {
+                    throwAsks++;
+                    out.push({ kind: "throwAsk", fromId: bot.id, role: throwRole });
                     return;
                 }
             }

@@ -1354,6 +1354,34 @@ describe("a favour for the veto", () => {
     });
 });
 
+describe("bots asking players for things", () => {
+    it("a friend who needs the win asks you to throw a comp; winning it anyway breaks your word", () => {
+        let asked = 0;
+        for (let seed = 0; seed < 200; seed++) {
+            const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+            getById(gs, 5).relationships[0] = 0.8;
+            getById(gs, 0).relationships[5] = 0.8;
+            rng().seed(seed);
+            asked += botDealApproaches(gs, emptyLedger(), 0, [0], [5, 6], false, 4, "veto").filter((a) => a.kind === "throwAsk" && a.fromId === 5).length;
+        }
+        expect(asked).toBeGreaterThan(20);
+        // a stranger doesn't ask
+        const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+        [5, 6].forEach((id) => (getById(gs, id).relationships[0] = 0));
+        rng().seed(1);
+        expect(botDealApproaches(gs, emptyLedger(), 0, [0], [5, 6], false, 4, "veto").some((a) => a.kind === "throwAsk")).toBe(false);
+
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        controller.state.week.throwPromises = [{ humanId: 0, forId: 5, role: "veto" }];
+        pledge((controller as any).ledger, "safety", 5, 0, 3);
+        const before = controller.player(5).relationships[0];
+        (controller as any).settleThrowPromises("veto", 0);
+        expect(controller.player(5).relationships[0]).toBeLessThan(before - 0.3);
+        expect((controller as any).ledger.pledges[0].status).toBe("void");
+        expect(controller.state.week.throwPromises).toEqual([]);
+    });
+});
+
 describe("asking someone to throw a comp", () => {
     it("a favour: friends and allies say yes more (an ally most of all for the veto when you're on the block), and you owe them one", () => {
         const yeses = (rel: number, ally: boolean, onBlock: boolean) => {
@@ -1753,6 +1781,17 @@ describe("day counter", () => {
         (gs.houseguests[2] as any).returns = 1;
         expect(dayOf(gs, 8, 1)).toBeLessThan(90);
         expect(dayOf(gs, 9, 1)).toBe(90);
+    });
+
+    it("a season saved before that fix gets its Battle Back counted when it loads", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        const save = deserialize<any>(serialize(controller.state));
+        save.history = [{ evictedIds: [3] }, { evictedIds: [4] }];
+        save.gameState.houseguests[4].isEvicted = true; // evicted, still out: no return
+        const loaded = migrateSave(save)!;
+        expect((loaded.gameState.houseguests[3] as any).returns).toBe(1); // evicted, but back in the game
+        expect((loaded.gameState.houseguests[4] as any).returns || 0).toBe(0);
+        expect((loaded.gameState.houseguests[5] as any).returns || 0).toBe(0);
     });
 
     it("shows days instead of week numbers during a season", () => {

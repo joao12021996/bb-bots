@@ -49,6 +49,7 @@ export const APPROACH_ANSWERS: { [kind: string]: [string, string] } = {
     voteAsk: ["I'm with you.", "I haven't decided."],
     vetoPlea: ["I'll use it on you.", "I can't promise that."],
     vetoKeep: ["They'll stay the same.", "I'm keeping my options open."],
+    throwAsk: ["I'll throw it for you.", "I'm playing to win."],
 };
 
 export interface WeekProgress {
@@ -77,6 +78,8 @@ export interface WeekProgress {
     throws?: { botId: number; forId: number; role: "hoh" | "veto" }[];
     // saved with the veto, a bot promised to vote out `targetId` (made a vote pledge once the final nominees are set)
     voteFavours?: { botId: number; forId: number; targetId: number }[];
+    // a player promised to throw a comp for a bot (see the throwAsk approach): winning it anyway breaks their word
+    throwPromises?: { humanId: number; forId: number; role: "hoh" | "veto" }[];
     backdoor?: number; // a player HoH's backdoor plan: nominate pawns, and put this houseguest up once the veto's used
     spoke?: number[]; // nominees who have given their eviction-night speech
     wallDeals?: { hohId: number; toId: number }[]; // endurance deals: if `hohId` wins HoH, they owe `toId` safety
@@ -424,8 +427,26 @@ export function migrateSave(save: any): PlayerSave | null {
         });
         save = { ...save, version: 3, socialStage: "social", book, approaches: {}, approachKey: {}, news: {} };
     }
-    if (save.version === 3) return save as PlayerSave;
+    if (save.version === 3) {
+        backfillReturns(save);
+        return save as PlayerSave;
+    }
     return null;
+}
+
+// Seasons saved before a Battle Back counted towards the calendar: whoever came back (evicted, and in the game again)
+// gets their `returns`, so the days come out right. Evicted once and back in: one return.
+function backfillReturns(save: any) {
+    const history: { evictedIds?: number[] }[] = save.history || [];
+    const times: { [id: number]: number } = {};
+    history.forEach((w) => (w.evictedIds || []).forEach((id) => (times[id] = (times[id] || 0) + 1)));
+    [save.gameState, save.weekStartState].forEach((gs: any) =>
+        ((gs && gs.houseguests) || []).forEach((hg: any) => {
+            if (!hg) return;
+            const back = (times[hg.id] || 0) - (hg.isEvicted ? 1 : 0);
+            if (back > (hg.returns || 0)) hg.returns = back;
+        })
+    );
 }
 
 // Who a prompt belongs to: the player making the decision, or null for screens everyone watches.

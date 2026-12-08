@@ -67,7 +67,8 @@ export type Approach =
     | { kind: "voteAsk"; fromId: number; targetId: number } // anyone: "vote out X with me"
     | { kind: "vetoPlea"; fromId: number } // a nominee, to the veto holder: "use it on me"
     | { kind: "vetoKeep"; fromId: number } // the HoH, to the veto holder: "keep the nominations the same"
-    | { kind: "sides"; fromId: number; otherId: number }; // a blow-up between two houseguests: pick a side
+    | { kind: "sides"; fromId: number; otherId: number } // a blow-up between two houseguests: pick a side
+    | { kind: "throwAsk"; fromId: number; role: "hoh" | "veto" }; // "throw the comp for me" (they'd owe you)
 
 function rand(): number {
     return Math.abs(rng().randomFloat());

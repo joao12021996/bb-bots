@@ -957,6 +957,7 @@ export class PlayerModeController extends ControllerHouse {
             });
             s.gameState = gs;
             s.week.povId = pov.id;
+            this.settleThrowPromises("veto", pov.id);
             this.feedPush(`🏅 ${pov.name} won the Veto.`);
             void scene; // the classic scene is replaced by the Veto winner's own moment
             // at the final four there may be nobody left to name as a replacement: then there's nothing to lobby for
@@ -1375,7 +1376,39 @@ export class PlayerModeController extends ControllerHouse {
             );
         } else {
             const immunePlayers = hoh.id !== pov.id ? [hoh] : [];
-            decided(this.swayVeto(botVeto(gsAtStart, s.book, pov, noms, hoh.id, immunePlayers), pov, noms, hoh));
+            const choice = this.swayVeto(botVeto(gsAtStart, s.book, pov, noms, hoh.id, immunePlayers), pov, noms, hoh);
+            const saved = choice.decision && choice.decision.id !== pov.id ? this.player(choice.decision.id) : null;
+            if (!saved || !this.isHuman(saved)) return decided(choice);
+            // saving a player: the bot asks for something back, on the spot
+            const final2 = nonEvictedHouseguests(gsAtStart).length <= 8 && pov.relationships[saved.id] > 0.5;
+            const ask = final2 ? "a final two" : `safety if you win ${HOH} next week`;
+            this.decide<boolean>(
+                `vetoAsk:${phase}`,
+                (answer) => {
+                    let said = false;
+                    this.show({
+                        kind: "speech",
+                        actorId: saved.id,
+                        title: "A favour for the veto",
+                        text: `${pov.name} is about to use the ${VETO} on you. Before they do: “I'm saving you. I want ${ask} in return. Deal?”`,
+                        tones: [
+                            { id: "yes", label: "🤝 Deal", blurb: `Promise ${pov.name} ${ask}. Break it later, and they'll know.` },
+                            { id: "no", label: "🙅 No promises", blurb: `Promise nothing. They'll still use it, but they won't like it.` },
+                        ],
+                        deliver: (toneId) => {
+                            said = toneId === "yes";
+                            return [said ? `🤝 You promised ${pov.name} ${ask}.` : `🙅 You didn't promise ${pov.name} anything. They're not happy.`];
+                        },
+                        next: () => answer(said),
+                    });
+                },
+                (yes) => {
+                    if (yes) pledge(this.ledger, final2 ? "final2" : "safety", saved.id, pov.id, final2 ? phase : phase + 1);
+                    else this.mutate((gs) => shiftRelationship(gs, saved.id, pov.id, -0.1));
+                    s.socialLog.push(yes ? `🤝 ${saved.name} promised ${pov.name} ${ask} for the veto.` : `🙅 ${saved.name} wouldn't promise ${pov.name} anything for the veto.`);
+                    decided(choice);
+                }
+            );
         }
     }
 

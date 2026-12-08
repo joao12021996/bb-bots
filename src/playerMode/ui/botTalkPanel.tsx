@@ -479,6 +479,8 @@ export function BotTalkPanel(props: {
                                                 ? "🏅 I'll use it on you"
                                                 : a.kind === "vetoKeep"
                                                 ? "👍 They'll stay the same"
+                                                : a.kind === "throwAsk"
+                                                ? "🏳️ I'll throw it"
                                                 : "🤝 Accept"}
                                     </button>
                                     <button
@@ -492,6 +494,8 @@ export function BotTalkPanel(props: {
                                               ? "Not yet"
                                               : a.kind === "votePlea" || a.kind === "vetoPlea" || a.kind === "vetoKeep"
                                                 ? "Can't promise"
+                                                : a.kind === "throwAsk"
+                                                ? "Playing to win"
                                                 : "Decline"}
                                     </button>
                                 </>

@@ -846,9 +846,8 @@ describe("online play", () => {
         jest.advanceTimersByTime(2000);
         hub.flush();
         expect(host.controller!.isAutopilot(6)).toBe(false);
-        // (a device that missed an input fetches the season again after a few seconds)
-        jest.advanceTimersByTime(5000);
-        hub.flush();
+        // every device has every input: nothing to fetch again
+        all.forEach((d) => expect(d.resyncs).toBe(0));
         settle(hub, host);
         expectInSync(all);
         let guard = 0;

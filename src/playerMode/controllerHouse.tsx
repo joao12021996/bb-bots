@@ -964,6 +964,7 @@ export abstract class ControllerHouse extends ControllerSocial {
             const [gs, scene, hohs] = generateHohCompScene(s.gameState, { forcedWinners: [getById(s.gameState, winnerId)] });
             s.gameState = gs;
             s.week.hohId = hohs[0].id;
+            this.settleThrowPromises("hoh", hohs[0].id);
             this.pawnMemories(hohs[0].id);
             if (!s.week.fast) this.pickHaveNots(worstFirst);
             if (!s.week.secretHoh) {

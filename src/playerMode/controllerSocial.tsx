@@ -398,7 +398,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 s.humanIds,
                 s.week.nomineeIds || [],
                 s.step === Step.SocialCampaign,
-                s.week.hohId
+                s.week.hohId,
+                this.throwRole()
             );
             const pleas = this.vetoPleas(actor.id);
             s.approaches[actor.id] = [...(s.approaches[actor.id] || []), ...pleas, ...fresh, ...deals];
@@ -595,6 +596,19 @@ export abstract class ControllerSocial extends ControllerComps {
                 shiftRelationship(gs, actor.id, from.id, 0.04);
                 return { text: `You told ${from.name} you'll vote out ${target}. They'll hold you to it.`, good: true };
             });
+        } else if (approach.kind === "throwAsk") {
+            const comp = approach.role === "hoh" ? `the ${HOH} comp` : `the ${VETO} comp`;
+            outcome = this.mutate((gs) => {
+                if (!accept) {
+                    shiftRelationship(gs, actor.id, from.id, -0.03);
+                    return { text: `You told ${from.name} you're playing ${comp} to win.`, good: false };
+                }
+                s.week.throwPromises = [...(s.week.throwPromises || []), { humanId: actor.id, forId: from.id, role: approach.role }];
+                // the favour back: safety, the week after, if they win HoH
+                pledge(this.ledger, "safety", from.id, actor.id, approach.role === "hoh" ? gs.phase : gs.phase + 1);
+                shiftRelationship(gs, actor.id, from.id, 0.05);
+                return { text: `You promised ${from.name} you'll throw ${comp}. Win it anyway, and they'll know.`, good: true };
+            });
         } else if (approach.kind === "votePlea") {
             outcome = this.mutate((gs) => {
                 if (!accept) {
@@ -641,6 +655,10 @@ export abstract class ControllerSocial extends ControllerComps {
                 return `You've got the ${VETO}, and I'm on the block. Please, use it on me. I won't forget it.`;
             case "vetoKeep":
                 return `I need those nominations to stay the same. Don't use the ${VETO}, okay?`;
+            case "throwAsk":
+                return approach.role === "hoh"
+                    ? `I'm in trouble if I don't win ${HOH}. Throw the comp for me? I'll owe you: you're safe if I win.`
+                    : `I need that ${VETO} to get off the block. Throw it for me? I'll owe you big.`;
             case "sides":
                 return `Did you see me and ${this.player(approach.otherId).name}? Unbelievable. Whose side are you on?`;
             case "invite": {
@@ -870,6 +888,30 @@ export abstract class ControllerSocial extends ControllerComps {
 
     // The comp a bot could throw for a player right now: the HoH comp (in the morning, before it), or the veto (once
     // the nominations are in, before the veto comp). Null: neither's coming up.
+    // A comp's over: a player who promised to throw it for a bot, and won it anyway, broke their word (the bot's favour
+    // back is off, and they take it badly). Losing it keeps the promise.
+    protected settleThrowPromises(role: "hoh" | "veto", winnerId: number) {
+        const s = this.state;
+        const due = (s.week.throwPromises || []).filter((t) => t.role === role);
+        if (due.length === 0) return;
+        s.week.throwPromises = (s.week.throwPromises || []).filter((t) => t.role !== role);
+        due.forEach((t) => {
+            const comp = role === "hoh" ? `the ${HOH} comp` : `the ${VETO} comp`;
+            const human = this.player(t.humanId);
+            const bot = this.player(t.forId);
+            if (t.humanId !== winnerId) {
+                this.mutate((gs) => shiftRelationship(gs, t.humanId, t.forId, 0.04));
+                return;
+            }
+            this.ledger.pledges
+                .filter((p) => p.kind === "safety" && p.fromId === t.forId && p.toId === t.humanId && p.status === "open")
+                .forEach((p) => (p.status = "void"));
+            this.mutate((gs) => shiftRelationship(gs, t.humanId, t.forId, -0.35));
+            this.tell([t.humanId], `💔 You promised ${bot.name} you'd throw ${comp}, and won it. They won't forget it, and the favour they owed you is off.`);
+            s.socialLog.push(`💔 ${human.name} promised ${bot.name} they'd throw ${comp}, then won it.`);
+        });
+    }
+
     public throwRole(): "hoh" | "veto" | null {
         const step = this.state.step;
         if (step === Step.SocialMorning) return "hoh";

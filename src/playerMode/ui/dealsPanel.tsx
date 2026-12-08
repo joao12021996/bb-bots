@@ -25,6 +25,9 @@ export function PromiseList(props: { controller: PlayerModeController; actorId: 
         ...(controller.state.week.throws || [])
             .filter((t) => t.forId === actorId)
             .map((t) => `⏳ ${name(t.botId)} → you: throw the ${t.role === "hoh" ? "HoH comp" : "veto comp"}`),
+        ...(controller.state.week.throwPromises || [])
+            .filter((t) => t.humanId === actorId)
+            .map((t) => `⏳ You → ${name(t.forId)}: throw the ${t.role === "hoh" ? "HoH comp" : "veto comp"}`),
         ...(controller.state.week.voteFavours || [])
             .filter((f) => f.forId === actorId)
             .map((f) => `⏳ ${name(f.botId)} → you: vote out ${name(f.targetId)} (for the veto)`),
