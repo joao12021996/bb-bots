@@ -23,6 +23,7 @@ export type DealAction =
     | { kind: "confront"; botId: number } // a blow-up: the house picks sides
     | { kind: "meeting"; botId: number } // a house meeting to call someone out (two actions, once a week)
     | { kind: "snoop" } // eavesdrop on an alliance meeting
+    | { kind: "allianceCall"; allianceId: number; candidateId: number } // call your alliance together: bring X in?
     | { kind: "rumour"; botId: number; targetId: number; rumour: "coming" | "secretAlliance" | "trashTalk" }
     // to the veto holder: a nominee, "use it on me"; the HoH, "don't use it"; anyone else, "use it on `targetId`",
     // or (`keep`) "don't use it"
@@ -31,7 +32,7 @@ export type DealAction =
     | { kind: "final3"; botId: number; targetId: number }
     | { kind: "juryCase"; botId: number };
 
-export const DEAL_KINDS = ["voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
+export const DEAL_KINDS = ["allianceCall", "voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
 
 export function isDealAction(action: SocialAction): action is DealAction {
     return DEAL_KINDS.includes(action.kind);

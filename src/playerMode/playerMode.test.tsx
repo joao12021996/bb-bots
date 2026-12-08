@@ -8,7 +8,7 @@ import { actorOf } from "./controllerTypes";
 import { botPercentile, compLuck, luckyComp } from "./comps/botScores";
 import { cartoonCast, cartoonURL, statRoll, decodeLook, encodeLook, lookDistance, lookFromURL, lookOf, randomLook } from "../cartoon/cartoon";
 import { botSocialTime, performSocialAction, SocialMemory } from "./social/socialActions";
-import { Alliance, betray, botNominate, createAlliance, emptyBook, holdMeeting } from "./social/alliances";
+import { Alliance, allianceVote, betray, botNominate, createAlliance, emptyBook, holdMeeting, overhearMeeting } from "./social/alliances";
 import { openHohRoom, pComesUp, visitBotHoh } from "./social/hohRoom";
 import { bestReason, reasonFit } from "./social/pitch";
 import { botPawnTalk, NOMINATION_HIT, nominationHit, settlePawnTalk, tellPawn } from "./social/pawnTalk";
@@ -1594,6 +1594,15 @@ describe("day counter", () => {
         });
     });
 
+    it("a Battle Back adds a week, so the last eviction before the finale isn't on Day 90", () => {
+        const gs = newGame(10);
+        const before = dayOf(gs, 8, 1);
+        expect(before).toBe(90);
+        (gs.houseguests[2] as any).returns = 1;
+        expect(dayOf(gs, 8, 1)).toBeLessThan(90);
+        expect(dayOf(gs, 9, 1)).toBe(90);
+    });
+
     it("shows days instead of week numbers during a season", () => {
         const { controller, scenes } = playSeason(10, [0], "random", "random");
         expect(Array.from(scenes).some((title) => /^Week/.test(title))).toBe(false);
@@ -2835,6 +2844,55 @@ describe("eavesdropping and rumours", () => {
         getById(gs, 4).relationships[5] = -0.8;
         spreadRumour(gs, ledger, emptyBook(), 0, 4, 5, "trashTalk");
         for (let seed = 0; seed < 20; seed++) expect(checkRumours(gs, ledger, gs.phase)).toEqual([]);
+    });
+
+    it("inviting someone into an alliance: the rest of it has to agree at a meeting first", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        const gs = new MutableGameState(controller.gameState);
+        const a = createAlliance(gs, controller.state.book, [0, 3, 4], "Night Owls");
+        // they like HG5
+        [3, 4].forEach((m) => {
+            getById(gs, m).relationships[5] = 0.9;
+            getById(gs, 5).relationships[m] = 0.9;
+        });
+        controller.state.gameState = new GameState(gs);
+        controller.state.socialTurn = 0;
+        controller.state.actionsLeft = 3;
+        // no meeting yet: no invite (and no action spent)
+        const early = controller.socialAct({ kind: "alliance", botId: 5, allianceId: a.id });
+        expect(early!.text).toMatch(/Check with Night Owls first/);
+        expect(controller.state.actionsLeft).toBe(3);
+        expect(controller.inviteAgreed(a.id, 5)).toBe(false);
+        const met = controller.socialAct({ kind: "allianceCall", allianceId: a.id, candidateId: 5 });
+        expect(met!.text).toMatch(/You got Night Owls together/);
+        expect(controller.state.actionsLeft).toBe(2);
+        expect(controller.inviteAgreed(a.id, 5)).toBe(true);
+        // once a week per candidate
+        expect(controller.socialAct({ kind: "allianceCall", allianceId: a.id, candidateId: 5 })!.text).toMatch(/already talked/);
+        // members who can't stand someone say no
+        const vote = allianceVote(
+            (() => {
+                const g = new MutableGameState(controller.gameState);
+                [3, 4].forEach((m) => (getById(g, m).relationships[6] = -0.9));
+                return g;
+            })(),
+            a,
+            0,
+            6,
+            [0]
+        );
+        expect(vote.agreed).toBe(false);
+        expect(vote.no.sort()).toEqual([3, 4]);
+    });
+
+    it("an alliance meeting can be overheard, less often the better the caller's Social", () => {
+        const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+        const a = createAlliance(gs, emptyBook(), [0, 3], "Pair");
+        rng().seed(9);
+        let heard = 0;
+        for (let i = 0; i < 300; i++) heard += overhearMeeting(gs, a, 0).length;
+        expect(heard).toBeGreaterThan(50);
+        overhearMeeting(gs, a, 0).forEach((id) => expect(a.memberIds).not.toContain(id));
     });
 
     it("snooping works through the social screen's action and remembers what you heard", () => {

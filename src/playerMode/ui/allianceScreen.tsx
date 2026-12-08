@@ -11,7 +11,7 @@ interface AllianceScreenProps {
     blockName: string;
 }
 
-type Tab = "target" | "backstab" | "merge";
+type Tab = "target" | "backstab" | "merge" | "leave";
 
 // The alliance didn't agree: talk it out. Argue for a target (maybe win people over), or go along with it.
 function TalkItOut(props: { controller: PlayerModeController; alliance: Alliance; onDone: (lines: string[]) => void }) {
@@ -182,6 +182,9 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                         🔗 Merge
                     </button>
                 )}
+                <button type="button" className={`button is-small ${panel === "leave" ? "is-dark" : "is-light"}`} onClick={() => setPanel("leave")}>
+                    🚪 Leave
+                </button>
             </div>
             {panel === "merge" && (
                 <div>
@@ -352,10 +355,18 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                         }}
                     >
                         🐍 Leak to {leakTo !== null ? controller.player(leakTo).name : "…"}
-                    </button>{" "}
+                    </button>
+                </div>
+            )}
+            {panel === "leave" && (
+                <div>
+                    <Subtle>
+                        Walk away from {a.name}. The others won't like it, and they won't count on you any more (nor you on them).
+                        Are you sure?
+                    </Subtle>
                     <button
                         type="button"
-                        className="button is-light"
+                        className="button is-danger"
                         onClick={() => {
                             whenDone(controller.leave(a.id), (out) => {
                                 if (out) setResult([out.text]);
@@ -364,7 +375,10 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                             });
                         }}
                     >
-                        🚪 Leave {a.name}
+                        🚪 Yes, leave {a.name}
+                    </button>{" "}
+                    <button type="button" className="button is-light" onClick={() => setPanel("target")}>
+                        No, stay
                     </button>
                 </div>
             )}

@@ -11,6 +11,7 @@ interface HouseguestInit extends PlayerProfile {
 export class Houseguest extends PlayerProfile {
     public isEvicted: boolean = false;
     public isJury: boolean = false;
+    public returns?: number; // times they came back into the game (a Battle Back): each one adds a week to the season
     public tribe?: Tribe;
     readonly id: number = 0;
 

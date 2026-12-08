@@ -156,6 +156,9 @@ describe("player mode screens", () => {
 
     it("social time: answers approaches, chats, and proposes an alliance", () => {
         const controller = controllerAtSocial();
+        // The Vault already talked about bringing HG4 in, and agreed
+        const vaultId = controller.alliancesOf(0).find((a) => a.name === "The Vault")!.id;
+        controller.state.week.inviteOk = { [vaultId]: [4] };
         const c = mount(<SocialScreen controller={controller} blockName="Morning in the house" />);
         expect(c.textContent).toContain("came to talk to you");
         // whoever came to talk: what they want is in the conversation with them
@@ -211,6 +214,11 @@ describe("player mode screens", () => {
         controller.state.actionsLeft = 10;
         const vault = () => controller.alliancesOf(0).find((a) => a.name === "The Vault")!;
         const before = controller.alliancesOf(0).length;
+        // not run by the rest of The Vault yet: the bot asks if they know
+        const unasked = controller.talkToBot(3, "Want to join the vault?")!;
+        expect(unasked.outcome).toBeUndefined();
+        expect(controller.talkWith(0, 3).map((l) => l.text).join(" ")).toMatch(/Run it by them first/);
+        controller.state.week.inviteOk = { [vault().id]: [3, 4, 5, 6] };
         for (const botId of [3, 4, 5, 6]) {
             const res = controller.talkToBot(botId, "Want to join the vault?")!;
             expect(res.outcome).toBeDefined();

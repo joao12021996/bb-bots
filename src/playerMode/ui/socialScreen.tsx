@@ -24,7 +24,8 @@ type Mode =
     | { kind: "pickBot" }
     | { kind: "talk"; botId: number } // a bot: everything you do with them is in the conversation (see BotTalkPanel)
     | { kind: "player"; id: number } // online: texting another player
-    | { kind: "alliance"; botId: number }; // inviting another player
+    | { kind: "alliance"; botId: number } // inviting another player
+    | { kind: "meeting"; allianceId?: number; leaving?: boolean }; // calling an alliance together: who to bring in (or leaving it)
 
 function OutcomeList(props: { outcomes: SocialOutcome[] }) {
     if (props.outcomes.length === 0) return null;
@@ -347,11 +348,75 @@ export function SocialScreen(props: SocialScreenProps) {
                         />
                     ))}
                 </Grid>
+                {actionsLeft > 0 && myAlliances.length > 0 && (
+                    <BigButton kind="warning" onClick={() => setMode({ kind: "meeting", allianceId: myAlliances.length === 1 ? myAlliances[0].id : undefined })}>
+                        📣 Call an alliance meeting
+                    </BigButton>
+                )}
                 {actionsLeft > 0 && (
                     <BigButton kind="light" onClick={() => act({ kind: "snoop" })}>
                         👂 Snoop around the house
                     </BigButton>
                 )}
+            </div>
+        );
+    } else if (mode.kind === "meeting") {
+        const a = mode.allianceId !== undefined ? myAlliances.find((x) => x.id === mode.allianceId) : undefined;
+        const asked = controller.state.week.inviteAsked || [];
+        const outside = a ? everyoneElse.filter((hg) => !a.memberIds.includes(hg.id) && !asked.includes(`${a.id}:${hg.id}`)) : [];
+        body = !a ? (
+            <div>
+                <Subtle>Which alliance do you call together?</Subtle>
+                {myAlliances.map((x) => (
+                    <BigButton key={x.id} kind="warning" onClick={() => setMode({ kind: "meeting", allianceId: x.id })}>
+                        🤝 {x.name}
+                    </BigButton>
+                ))}
+                <BigButton kind="light" onClick={() => setMode({ kind: "pickBot" })}>
+                    Back
+                </BigButton>
+            </div>
+        ) : (
+            <div>
+                <Subtle>
+                    Get {a.name} together somewhere quiet (1 action) and ask who should join. If more of them say yes than no, you can invite
+                    that houseguest this week. Somewhere quiet isn't always quiet enough: someone outside the alliance might overhear.
+                </Subtle>
+                <Grid>
+                    {outside.map((hg) => (
+                        <Face
+                            key={hg.id}
+                            hg={hg}
+                            small={true}
+                            caption={controller.inviteAgreed(a.id, hg.id) ? "✅ agreed" : undefined}
+                            onClick={() => act({ kind: "allianceCall", allianceId: a.id, candidateId: hg.id })}
+                        />
+                    ))}
+                </Grid>
+                {mode.leaving ? (
+                    <div>
+                        <Subtle>Walk away from {a.name}? The others won't like it. (It doesn't use an action.)</Subtle>
+                        <BigButton
+                            kind="danger"
+                            onClick={() => {
+                                whenDone(controller.leave(a.id), (out) => out && record({ text: out.text, good: false }));
+                                setMode({ kind: "pickBot" });
+                            }}
+                        >
+                            🚪 Yes, leave {a.name}
+                        </BigButton>
+                        <BigButton kind="light" onClick={() => setMode({ ...mode, leaving: false })}>
+                            No, stay
+                        </BigButton>
+                    </div>
+                ) : (
+                    <BigButton kind="light" onClick={() => setMode({ ...mode, leaving: true })}>
+                        🚪 Leave {a.name}
+                    </BigButton>
+                )}
+                <BigButton kind="light" onClick={() => setMode({ kind: "pickBot" })}>
+                    Back
+                </BigButton>
             </div>
         );
     } else if (mode.kind === "talk") {
@@ -434,11 +499,15 @@ export function SocialScreen(props: SocialScreenProps) {
                         🤝 Start it
                     </button>
                 </form>
-                {joinable.map((a) => (
-                    <BigButton key={a.id} kind="warning" onClick={() => act({ kind: "alliance", botId: other.id, allianceId: a.id })}>
-                        ➕ Invite to {a.name}
-                    </BigButton>
-                ))}
+                {joinable.map((a) =>
+                    controller.inviteAgreed(a.id, other.id) ? (
+                        <BigButton key={a.id} kind="warning" onClick={() => act({ kind: "alliance", botId: other.id, allianceId: a.id })}>
+                            ➕ Invite to {a.name}
+                        </BigButton>
+                    ) : (
+                        <Subtle key={a.id}>📣 To invite {other.name} to {a.name}, check with the rest of it first: call an alliance meeting.</Subtle>
+                    )
+                )}
                 <div>
                     <BigButton
                         kind="light"

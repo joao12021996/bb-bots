@@ -72,7 +72,8 @@ export function BotTalkPanel(props: {
             : [];
     const botVotes = botId !== hohId && !nomineeIds.includes(botId);
     const otherNoms = nomineeIds.filter((id) => id !== me.id);
-    const joinable = controller.alliancesOf(me.id).filter((a) => !a.memberIds.includes(botId));
+    // (only alliances that agreed to bring them in: see the alliance meeting)
+    const joinable = controller.alliancesOf(me.id).filter((a) => !a.memberIds.includes(botId) && controller.inviteAgreed(a.id, botId));
     const name = (id: number) => controller.player(id).name;
     // talking takes an action (once a block); then say all you want, for as long as they'll listen
     const started = controller.talkStarted(me.id, botId);

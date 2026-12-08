@@ -1054,6 +1054,7 @@ export abstract class ControllerHouse extends ControllerSocial {
                 const hg = getById(gs, winnerId);
                 hg.isEvicted = false;
                 hg.isJury = false;
+                hg.returns = (hg.returns || 0) + 1; // the season runs a week longer
                 gs.nonEvictedHouseguests.add(winnerId);
                 gs.remainingPlayers++;
             });

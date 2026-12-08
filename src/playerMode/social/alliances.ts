@@ -618,6 +618,40 @@ export function botVeto(
     return ally ? { decision: ally, reason: `${ally.name} is my ally.` } : base;
 }
 
+// ---------- who to bring in ----------
+
+// An alliance talks over bringing someone in. Each bot member says yes or no: how they feel about the candidate
+// counts most, how they feel about whoever's asking a little, and the bigger the alliance already is, the less keen
+// they are. `yes` and `no` are bot members; players in it have their own say elsewhere. It's agreed when more say
+// yes than no (with no bots to ask, it's agreed).
+export function allianceVote(
+    gs: GameState,
+    a: Alliance,
+    askerId: number,
+    candidateId: number,
+    humanIds: number[]
+): { yes: number[]; no: number[]; agreed: boolean } {
+    const voters = a.memberIds.filter((m) => m !== askerId && !humanIds.includes(m) && !getById(gs, m).isEvicted);
+    const yes: number[] = [];
+    const no: number[] = [];
+    voters.forEach((m) => {
+        const hg = getById(gs, m);
+        const p = clamp(0.45 + 0.8 * (hg.relationships[candidateId] ?? 0) + 0.25 * (hg.relationships[askerId] ?? 0) - 0.08 * (a.memberIds.length - 2), 0.05, 0.95);
+        (rand() < p ? yes : no).push(m);
+    });
+    return { yes, no, agreed: yes.length > no.length || voters.length === 0 };
+}
+
+// Calling the alliance together takes them somewhere quiet, but not always quiet enough: houseguests outside it
+// might overhear. The higher the caller's Social, the less likely. Returns who heard.
+export function overhearMeeting(gs: GameState, a: Alliance, callerId: number): number[] {
+    const p = clamp(0.2 - 0.012 * getSocial(getById(gs, callerId)), 0.05, 0.2);
+    return nonEvictedHouseguests(gs)
+        .filter((hg) => !a.memberIds.includes(hg.id))
+        .filter(() => rand() < p)
+        .map((hg) => hg.id);
+}
+
 // ---------- bots forming alliances ----------
 
 export interface BotInvite {
@@ -663,6 +697,12 @@ export function botAllianceTime(gs: MutableGameState, book: AllianceBook, humanI
                 const a = growable[0];
                 const friend = friends.find((f) => !a.memberIds.includes(f.id));
                 if (!friend) return;
+                // checked with the rest of the alliance first
+                const vote = allianceVote(gs, a, bot.id, friend.id, humanIds);
+                if (!vote.agreed) {
+                    if (log) log(`🙅 ${bot.name} wanted to bring ${friend.name} into ${a.name}. The others said no.`);
+                    return;
+                }
                 if (humanIds.includes(friend.id)) invites.push({ fromId: bot.id, toId: friend.id, allianceId: a.id, name: a.name });
                 else if (rand() < pAccept(gs, book, friend, a.memberIds)) {
                     addMember(gs, a, friend.id);

@@ -71,6 +71,8 @@ export interface WeekProgress {
     vetoAsks?: { [playerId: number]: number }; // players who asked a bot veto holder to save someone else, and won them over
     vetoKeeps?: number[]; // players (not the HoH or a nominee) who talked a bot veto holder into not using it
     mergeTries?: string[]; // pairs of alliances ("id:id") a player has asked to merge this week
+    inviteOk?: { [allianceId: number]: number[] }; // who each alliance agreed (at a meeting) can be invited this week
+    inviteAsked?: string[]; // "allianceId:candidateId": already put to the alliance this week
     backdoor?: number; // a player HoH's backdoor plan: nominate pawns, and put this houseguest up once the veto's used
     spoke?: number[]; // nominees who have given their eviction-night speech
     wallDeals?: { hohId: number; toId: number }[]; // endurance deals: if `hohId` wins HoH, they owe `toId` safety

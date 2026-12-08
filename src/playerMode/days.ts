@@ -4,12 +4,15 @@
 export const SEASON_DAYS = 90;
 
 interface Cast {
-    houseguests: { length: number };
+    houseguests: { length: number } | { returns?: number }[];
 }
 
-// Weeks in the season: one per eviction down to the final 3, plus the finale.
+// Weeks in the season: one per eviction down to the final 3, plus the finale. Someone coming back (a Battle Back)
+// means one more eviction, so one more week.
 export function totalWeeks(gs: Cast): number {
-    return Math.max(1, gs.houseguests.length - 2);
+    const hgs = gs.houseguests;
+    const back = Array.isArray(hgs) ? (hgs as { returns?: number }[]).reduce((n: number, hg) => n + ((hg && hg.returns) || 0), 0) : 0;
+    return Math.max(1, hgs.length - 2 + back);
 }
 
 export function weekStartDay(gs: Cast, week: number): number {

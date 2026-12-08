@@ -23,15 +23,18 @@ import {
     addMember,
     Alliance,
     aliveMembers,
+    allianceVote,
     botVote,
     cleanName,
     createAlliance,
     getAlliance,
     holdMeeting,
+    overhearMeeting,
     proposeAlliance,
     pruneAlliances,
 } from "./social/alliances";
 import { Deal } from "./social/hohRoom";
+import { listNames } from "../utils/listStrings";
 import { weekStartDay } from "./days";
 import { POWERS } from "./social/powers";
 import { makeYourCase, offerFinal3, Pact } from "./social/endgame";
@@ -485,6 +488,11 @@ export abstract class ControllerSocial extends ControllerComps {
         const cost = (action.kind === "meeting" ? 2 : 1) - (talking ? 1 : 0);
         if (!actor || this.actionsOf(actor.id) < cost || (!talking && cost <= 0)) return null;
         if (action.kind === "meeting" && (s.week.meetingBy || []).includes(actor.id)) return null;
+        // bringing someone into an existing alliance: the rest of it has to agree first (see allianceCall)
+        if (action.kind === "alliance" && action.allianceId !== undefined && !this.inviteAgreed(action.allianceId, action.botId)) {
+            const a = getAlliance(s.book, action.allianceId);
+            return { text: `Check with ${a ? a.name : "the alliance"} first: call them together and ask.`, good: false };
+        }
         this.reseed("act");
         let outcome: SocialOutcome;
         if (action.kind === "alliance" && this.isHuman({ id: action.botId })) {
@@ -818,6 +826,57 @@ export abstract class ControllerSocial extends ControllerComps {
 
     // ---------- deals, promises and the vote ----------
 
+    // A player calls their alliance together to ask: do we bring X in? The bots in it say yes or no; the players in it
+    // hear how it went. Agreed, and X can be invited this week. Someone outside it might overhear.
+    protected allianceCall(gs: MutableGameState, actorId: number, allianceId: number, candidateId: number): SocialOutcome {
+        const s = this.state;
+        const a = getAlliance(s.book, allianceId);
+        const candidate = getById(gs, candidateId);
+        if (!a || !a.memberIds.includes(actorId) || a.memberIds.includes(candidateId) || candidate.isEvicted)
+            return { text: "There's nothing to call a meeting about.", good: false };
+        const key = `${allianceId}:${candidateId}`;
+        if ((s.week.inviteAsked || []).includes(key)) return { text: `${a.name} already talked about ${candidate.name} this week.`, good: false };
+        s.week.inviteAsked = [...(s.week.inviteAsked || []), key];
+        const name = (id: number) => getById(gs, id).name;
+        const vote = allianceVote(gs, a, actorId, candidateId, s.humanIds);
+        const lines = [`📣 You got ${a.name} together: should ${candidate.name} join?`];
+        if (vote.yes.length) lines.push(`👍 ${listNames(vote.yes.map(name))} ${vote.yes.length === 1 ? "is" : "are"} in.`);
+        if (vote.no.length) lines.push(`👎 ${listNames(vote.no.map(name))} ${vote.no.length === 1 ? "doesn't" : "don't"} want ${candidate.name}.`);
+        if (vote.agreed) {
+            s.week.inviteOk = { ...(s.week.inviteOk || {}), [allianceId]: [...((s.week.inviteOk || {})[allianceId] || []), candidateId] };
+            lines.push(`✅ It's agreed: you can invite ${candidate.name} to ${a.name}.`);
+        } else lines.push(`❌ ${a.name} says no to ${candidate.name}. Inviting them anyway would go behind the others' backs.`);
+        // asking makes the ones who said yes feel heard
+        vote.yes.forEach((id) => shiftRelationship(gs, actorId, id, 0.02));
+        this.tellAlliance(
+            a,
+            `📣 ${name(actorId)} called ${a.name} together about bringing in ${candidate.name}: ${vote.agreed ? "agreed" : "the alliance said no"}.`,
+            actorId
+        );
+        // not as private as it looked
+        const heard = overhearMeeting(gs, a, actorId);
+        heard.forEach((id) => {
+            a.memberIds.forEach((m) => shiftRelationship(gs, id, m, -0.05));
+            if (id === candidateId)
+                // they heard who wanted them, and who didn't
+                (vote.agreed ? vote.no : [...vote.no, actorId]).forEach((m) => shiftRelationship(gs, id, m, vote.agreed ? -0.05 : -0.1));
+            if (this.isHuman({ id })) this.tell([id], `👂 You overheard ${listNames(a.memberIds.filter((m) => !getById(gs, m).isEvicted).map(name))} talking: they're an alliance, ${a.name}, and they were deciding whether to bring in ${id === candidateId ? "you" : candidate.name}.`);
+        });
+        const noticed = heard.filter(() => Math.abs(rng().randomFloat()) < 0.6);
+        if (noticed.length) lines.push(`👂 ${listNames(noticed.map(name))} ${noticed.length === 1 ? "was" : "were"} hanging around nearby. They might have heard.`);
+        return { text: lines.join(" "), good: vote.agreed };
+    }
+
+    // Whether an alliance has agreed (at a meeting this week) to bring this houseguest in. An alliance with nobody
+    // else in it to ask needs no meeting.
+    public inviteAgreed(allianceId: number, candidateId: number): boolean {
+        const a = getAlliance(this.state.book, allianceId);
+        if (!a) return false;
+        const others = a.memberIds.filter((m) => !this.player(m).isEvicted && m !== this.socialActor?.id);
+        if (others.length === 0) return true;
+        return ((this.state.week.inviteOk || {})[allianceId] || []).includes(candidateId);
+    }
+
     get ledger(): Ledger {
         if (!this.state.ledger) this.state.ledger = emptyLedger();
         return this.state.ledger;
@@ -921,6 +980,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 this.askOthersToPickSides(actorId, action.botId, outcome.text);
                 return outcome;
             }
+            case "allianceCall":
+                return this.allianceCall(gs, actorId, action.allianceId, action.candidateId);
             case "snoop": {
                 const result = snoop(gs, this.ledger, this.book, actorId);
                 if (result.learned !== undefined) {
@@ -1434,6 +1495,10 @@ export abstract class ControllerSocial extends ControllerComps {
                 if (invite) {
                     if (!this.allianceTimeOpen()) {
                         botSays(line("notNow"));
+                        return finish();
+                    }
+                    if (!this.inviteAgreed(invite.id, botId)) {
+                        botSays(`Does the rest of ${invite.name} know you're asking me? Run it by them first.`);
                         return finish();
                     }
                     return act({ kind: "alliance", botId, allianceId: invite.id }, "accept", "decline");
