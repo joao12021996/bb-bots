@@ -3,6 +3,7 @@ import { BigButton, formatSeconds, pressable, Subtle, Title } from "../ui/common
 import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
 import { AnswerReveal, Reveal, revealRows, sumSoFar, useAnimationFrame } from "./compUi";
 import { chance, clamp, gaussian, Rand, randInt, seededRand, shuffled } from "./random";
+import { hashcode } from "../../utils";
 
 // Two more luck comps (Mystery Doors, Lucky Dice) and two more endurance comps (Roll Call, Hot Hands).
 // Like every comp, each one is dealt from the comp's seed, so every player and bot gets the same doors, dice
@@ -124,8 +125,14 @@ export function diceRounds(rand: Rand): { first: [number, number]; again: [numbe
     return Array.from({ length: DICE_ROUNDS }, () => ({ first: roll(), again: roll() }));
 }
 
+// Everyone rolls their own dice: the comp's seed (`rand`, fresh) and who's rolling. The same houseguest gets the
+// same rolls after a reload, but nobody shares them, or the only difference between scores would be the calls.
+export function diceFor(rand: Rand, playerId: number) {
+    return diceRounds(seededRand(hashcode(`${Math.floor(rand() * 2147483647)}:dice:${playerId}`)));
+}
+
 function LuckyDice(props: CompProps) {
-    const [rounds] = React.useState(() => diceRounds(props.rand));
+    const [rounds] = React.useState(() => diceFor(props.rand, props.human.id));
     const [i, setI] = React.useState(0);
     const [score, setScore] = React.useState(0);
     const [kept, setKept] = React.useState<[number, number] | null>(null);
@@ -193,7 +200,7 @@ function LuckyDice(props: CompProps) {
 }
 
 function simulateLuckyDice(ctx: SimContext, skill: number, noise: Rand): SimResult {
-    const rounds = diceRounds(seededRand(ctx.seed));
+    const rounds = diceFor(seededRand(ctx.seed), ctx.playerId ?? -1);
     const answers: boolean[] = [];
     const picks: number[] = [];
     rounds.forEach((r) => {
@@ -217,6 +224,7 @@ export const LuckyDiceComp: CompDefinition = {
     maxSeconds: 100,
     Component: LuckyDice,
     simulate: simulateLuckyDice,
+    ownLuck: true,
     botScore: (p) => Math.round(32 + 14 * p),
     format: (s) => `${s} points`,
     progress: (r, n) => sumSoFar(r, n),

@@ -865,7 +865,8 @@ describe("every player gets exactly the same comp", () => {
             .replace(/\b\d+(\.\d+)?\s?s\b/g, "Ns")
             .replace(/\b\d+:\d\d\b/g, "N:NN");
 
-    it.each(ALL_COMPS.map((c) => [c.name, c]))("%s", async (_name, comp: any) => {
+    // (except where each houseguest gets their own luck: Lucky Dice's rolls)
+    it.each(ALL_COMPS.filter((c) => !c.ownLuck).map((c) => [c.name, c]))("%s", async (_name, comp: any) => {
         const gs = game();
         const participants = nonEvictedHouseguests(gs).slice(0, 4);
         const play = async (me: number) => {

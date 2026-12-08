@@ -2,7 +2,7 @@
 import { newGame } from "../testing";
 import { ALL_COMPS, compById, QUICK_COMPS, WEEKLY_COMPS } from "./index";
 import { seededRand } from "./random";
-import { burns, diceRounds, doorRounds, rollCalls } from "./moreComps";
+import { burns, diceFor, diceRounds, doorRounds, rollCalls } from "./moreComps";
 
 const ctx = (seed: number) => ({ seed, gameState: newGame(8), history: [], participants: newGame(8).houseguests });
 const average = (id: string, skill: number) => {
@@ -45,12 +45,18 @@ describe("Mystery Doors, Lucky Dice, Roll Call and Hot Hands", () => {
 
     it("Lucky Dice: a bot's score is the rolls it kept, and playing the odds helps a little", () => {
         const comp = compById("lucky-dice");
-        const r = comp.simulate(ctx(4), 1, seededRand(1));
-        const rounds = diceRounds(seededRand(4));
+        const r = comp.simulate({ ...ctx(4), playerId: 3 }, 1, seededRand(1));
+        const rounds = diceFor(seededRand(4), 3);
         r.picks!.forEach((p, i) => expect([rounds[i].first[0] + rounds[i].first[1], rounds[i].again[0] + rounds[i].again[1]]).toContain(p));
         expect(r.score).toBe((r.picks as number[]).reduce((a, b) => a + b, 0));
         expect(comp.progress!(r, 2, ctx(4) as any)).toBe((r.picks as number[])[0] + (r.picks as number[])[1]);
         expect(average("lucky-dice", 1)).toBeGreaterThan(average("lucky-dice", 0));
+    });
+
+    it("Lucky Dice: everyone rolls their own dice (the same ones after a reload)", () => {
+        expect(diceFor(seededRand(4), 3)).toEqual(diceFor(seededRand(4), 3));
+        const all = [0, 1, 2, 3, 4, 5].map((id) => JSON.stringify(diceFor(seededRand(4), id)));
+        expect(new Set(all).size).toBe(all.length);
     });
 
     it("Roll Call: calls come faster and leave less time; better bots last longer", () => {

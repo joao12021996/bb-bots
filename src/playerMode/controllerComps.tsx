@@ -178,7 +178,7 @@ export abstract class ControllerComps extends ControllerCore {
                 const threw = Math.abs(rng().randomFloat()) < throwing;
                 const percentile = Math.max(0, Math.min(1, this.botSkill(hg) + this.compBoost(hg.id, comp, seed)));
                 const skill = percentile * (threw ? THROW_EFFORT : 1);
-                const result = comp.simulate(ctx, skill, seededRand(hashcode(`${seed}:bot:${hg.id}`)));
+                const result = comp.simulate({ ...ctx, playerId: hg.id }, skill, seededRand(hashcode(`${seed}:bot:${hg.id}`)));
                 return { id: hg.id, score: result.score, answers: result.answers, picks: result.picks, threw };
             });
     }
@@ -349,7 +349,7 @@ export abstract class ControllerComps extends ControllerCore {
                     // a bot finishes their turn: no better than the score they had when they left
                     const sofar = this.locked<{ score: number | null }>(`compStart:${seed}:${player.id}`);
                     const sim = comp.simulate(
-                        { seed, gameState: this.gameState, history: this.compHistory, participants },
+                        { seed, gameState: this.gameState, history: this.compHistory, participants, playerId: player.id },
                         this.botSkill(player),
                         seededRand(hashcode(`${seed}:bot:${player.id}`))
                     );

@@ -20,6 +20,7 @@ export interface SimContext {
     gameState: GameState;
     history: WeekRecord[];
     participants: Houseguest[];
+    playerId?: number; // whose turn this is (a comp where each houseguest gets their own luck, like Lucky Dice)
 }
 
 export interface SimResult {
@@ -83,6 +84,8 @@ export interface CompDefinition {
     needsColour?: boolean; // played by colour: never picked while a Have-Not (who sees in greyscale) is competing
     // played by knowing the other players' faces: only picked when most of those competing are players, not bots
     needsHumans?: boolean;
+    // each houseguest gets their own luck (their own dice), not the same layout as everyone else
+    ownLuck?: boolean;
     Component: React.ComponentType<CompProps>;
     // A bot plays the same instance the players got (same questions, dice, maze...). `skill` is the bot's
     // performance percentile from its Comp score (0 = worst, 1 = best); `noise` is the bot's own seeded randomness.
