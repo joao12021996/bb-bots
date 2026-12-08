@@ -64,7 +64,9 @@ export interface WeekProgress {
     finalHoh?: number;
     room?: HohRoom; // this week's HoH room one-on-ones
     pawns?: PawnTalk[]; // nominees who were told "you're not the target" this week
-    pawnAsk?: { ids: number[]; next: Step }; // a player HoH gives a speech about these new nominees, then on to `next`
+    // a player HoH gives a speech about these new nominees, then on to `next`. `accused`: a bot HoH told a player nominee
+    // they broke their word (true, or made up), and the player answers it
+    pawnAsk?: { ids: number[]; next: Step; accused?: { targetId: number; isTrue: boolean } };
     vetoCases?: { [playerId: number]: boolean }; // players who made their case to a bot veto holder: did it work
     vetoAsks?: { [playerId: number]: number }; // players who asked a bot veto holder to save someone else, and won them over
     vetoKeeps?: number[]; // players (not the HoH or a nominee) who talked a bot veto holder into not using it

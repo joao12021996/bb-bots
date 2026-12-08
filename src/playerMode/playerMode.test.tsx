@@ -12,7 +12,7 @@ import { Alliance, betray, botNominate, createAlliance, emptyBook, holdMeeting }
 import { openHohRoom, pComesUp, visitBotHoh } from "./social/hohRoom";
 import { bestReason, reasonFit } from "./social/pitch";
 import { botPawnTalk, NOMINATION_HIT, nominationHit, settlePawnTalk, tellPawn } from "./social/pawnTalk";
-import { answerBrokenPromise, botBrokenReply, evictionSpeech, makePromise, nominationSpeech, vetoSpeech } from "./social/speeches";
+import { answerBrokenPromise, botBrokenAccusation, botBrokenReply, evictionSpeech, makePromise, nominationSpeech, vetoSpeech } from "./social/speeches";
 import { botGuess, closestGuesses, makeTiebreaker } from "./comps/tiebreaker";
 import { botHide, hideOutcome, tiebreakHouse } from "./comps/hideTiebreak";
 import { botFlip, DUEL_PAIRS, duelDeck, Matched, MEMORY_DUEL_ID, recall } from "./comps/memoryDuel";
@@ -1348,6 +1348,31 @@ describe("speeches", () => {
         expect(denials).toBeGreaterThan(150);
         const owned = Array.from({ length: 200 }, () => botBrokenReply(true)).filter((r) => r === "deny").length;
         expect(owned).toBeLessThan(70);
+    });
+
+    it("a bot HoH says a nominee broke their word, mostly when it's true; schemers make it up; a player nominee answers", () => {
+        rng().seed(5);
+        const runs = (broke: number[], p?: any) =>
+            Array.from({ length: 400 }, () => botBrokenAccusation([1, 2], broke, p)).filter((x) => x !== undefined);
+        const truthful = runs([2]);
+        expect(truthful.filter((x) => x === 2).length).toBeGreaterThan(150);
+        expect(runs([]).length).toBeLessThan(40);
+        expect(runs([], "villain").length).toBeGreaterThan(60);
+
+        const c = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(8), BigBrotherVanilla), [0]));
+        let shown: any = null;
+        c.prompt$.subscribe((p) => (shown = p));
+        c.state.week.hohId = 3;
+        c.state.week.nomineeIds = [0, 1];
+        c.state.week.pawnAsk = { ids: [0, 1], next: Step.SocialAfternoon, accused: { targetId: 0, isTrue: false } };
+        (c as any).pawnTalk();
+        for (let guard = 0; guard < 3 && shown.kind === "handoff"; guard++) shown.next();
+        expect(shown.kind).toBe("speech");
+        expect(shown.actorId).toBe(0);
+        expect(shown.tones.map((t: any) => t.id)).toEqual(["deny", "silent"]);
+        expect(shown.deliver("deny", []).join(" ")).toContain("lie");
+        expect(c.state.step).toBe(Step.SocialAfternoon);
+        expect(c.state.week.pawnAsk).toBeUndefined();
     });
 
     it("promises in a speech become deals the speaker owes next week", () => {

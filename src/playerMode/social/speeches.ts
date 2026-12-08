@@ -159,6 +159,17 @@ export function botBrokenReply(isTrue: boolean, personality?: PersonalityId): Br
     return rand() < (isTrue ? 0.2 + nerve : 0.85) ? "deny" : "silent";
 }
 
+// A bot HoH, after naming its nominees: does it tell one of them "you broke your promise to me"? Mostly when it's true;
+// a schemer might make it up. `broke`: the nominees who really did break their word to it. Returns who, if anyone.
+export function botBrokenAccusation(nomineeIds: number[], broke: number[], personality?: PersonalityId): number | undefined {
+    const truthful = nomineeIds.filter((id) => broke.includes(id));
+    if (truthful.length > 0 && rand() < 0.5) return truthful[0];
+    const schemer = personality === "villain" || personality === "mastermind" || personality === "hunter";
+    const others = nomineeIds.filter((id) => !broke.includes(id));
+    if (others.length > 0 && rand() < (schemer ? 0.25 : 0.04)) return others[Math.floor(rand() * others.length)];
+    return undefined;
+}
+
 // The veto holder's speech at the veto ceremony.
 // `ids`: for a call-out, who gets called out; for a promise, who is promised safety next week.
 export function vetoSpeech(

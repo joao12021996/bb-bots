@@ -42,6 +42,7 @@ import {
 import { botPawnTalk, nominationHit, settlePawnTalk } from "./social/pawnTalk";
 import {
     answerBrokenPromise,
+    botBrokenAccusation,
     botBrokenReply,
     BrokenReply,
     evictionSpeech,
@@ -618,7 +619,33 @@ export class PlayerModeController extends ControllerHouse {
         talks.forEach((t) =>
             this.tell([t.toId], `🤫 ${hoh.name} pulled you aside after the ceremony: "You're not the target this week."`)
         );
+        // "you broke your promise to me": maybe true, maybe made up (never to a nominee it just told isn't the target)
+        const broke = this.brokeWordTo(hohId, newNomineeIds);
+        const accusable = newNomineeIds.filter((id) => !week.pawns!.some((t) => t.hohId === hohId && t.toId === id));
+        const accused = botBrokenAccusation(accusable, broke, this.personalities[hohId]);
+        if (accused === undefined) return next;
+        const target = this.player(accused);
+        const isTrue = broke.includes(accused);
+        const claim = `💔 ${hoh.name} told the house ${target.name} is on the block for breaking their word to them.`;
+        if (this.isHuman(target)) {
+            // the player answers it, on their own screen
+            s.socialLog.push(`🎤 ${claim}`);
+            week.pawnAsk = { ids: newNomineeIds, next, accused: { targetId: accused, isTrue } };
+            return Step.PawnTalk;
+        }
+        const reply = botBrokenReply(isTrue, this.personalities[accused]);
+        const lines = this.mutate((gs) => answerBrokenPromise(gs, hohId, accused, isTrue, reply));
+        [claim, ...lines].forEach((line) => s.socialLog.push(`🎤 ${line}`));
         return next;
+    }
+
+    // The nominees who really did break their word to this HoH, or got caught lying to them.
+    protected brokeWordTo(hohId: number, ids: number[]): number[] {
+        return ids.filter(
+            (id) =>
+                this.ledger.pledges.some((p) => p.status === "broken" && p.fromId === id && p.toId === hohId) ||
+                this.ledger.claims.some((c) => c.caught && c.fromId === id && c.toId === hohId)
+        );
     }
 
     // Remembers who was told "you're not the target" in a speech, and puts the speech in the week's recap.
@@ -640,6 +667,10 @@ export class PlayerModeController extends ControllerHouse {
             .filter((id) => (s.week.nomineeIds || []).includes(id))
             .map((id) => this.player(id))
             .filter((hg) => !hg.isEvicted);
+        // a bot HoH accused a player nominee of breaking their word: the player answers
+        const accused = ask.accused && this.player(ask.accused.targetId);
+        if (!this.isHuman(hoh) && accused && !accused.isEvicted && this.isHuman(accused))
+            return this.brokenPromiseReply(hoh, accused, ask.accused!.isTrue, ask.next);
         if (!this.isHuman(hoh) || hoh.isEvicted || options.length === 0) {
             s.week.pawnAsk = undefined;
             return this.goTo(ask.next);
@@ -687,13 +718,7 @@ export class PlayerModeController extends ControllerHouse {
                 deliver: (toneId, ids) => {
                     this.reseed("speech");
                     // who really did break their word to the HoH, or got caught lying to them
-                    const broke = options
-                        .map((o) => o.id)
-                        .filter(
-                            (id) =>
-                                this.ledger.pledges.some((p) => p.status === "broken" && p.fromId === id && p.toId === hoh.id) ||
-                                this.ledger.claims.some((c) => c.caught && c.fromId === id && c.toId === hoh.id)
-                        );
+                    const broke = this.brokeWordTo(hoh.id, options.map((o) => o.id));
                     const result = this.mutate((gs) =>
                         nominationSpeech(gs, hoh.id, options.map((o) => o.id), toneId as SpeechToneId, ids, s.humanIds, broke)
                     );
@@ -707,11 +732,10 @@ export class PlayerModeController extends ControllerHouse {
                             replyFrom = { target, isTrue };
                             return [...result.lines, `${target.name} gets to answer that.`];
                         }
-                        result.lines.push(
-                            ...this.mutate((gs) =>
-                                answerBrokenPromise(gs, hoh.id, target.id, isTrue, botBrokenReply(isTrue, this.personalities[target.id]))
-                            )
-                        );
+                        const reply = botBrokenReply(isTrue, this.personalities[target.id]);
+                        const answer = this.mutate((gs) => answerBrokenPromise(gs, hoh.id, target.id, isTrue, reply));
+                        answer.forEach((line) => s.socialLog.push(`🎤 ${line}`));
+                        result.lines.push(...answer);
                     }
                     s.step = ask.next;
                     this.save();
@@ -747,6 +771,8 @@ export class PlayerModeController extends ControllerHouse {
                 deliver: (toneId) => {
                     this.reseed("brokenreply");
                     const lines = this.mutate((gs) => answerBrokenPromise(gs, hoh.id, target.id, isTrue, toneId as BrokenReply));
+                    lines.forEach((line) => s.socialLog.push(`🎤 ${line}`));
+                    s.week.pawnAsk = undefined;
                     s.step = nextStep;
                     this.save();
                     return lines;
