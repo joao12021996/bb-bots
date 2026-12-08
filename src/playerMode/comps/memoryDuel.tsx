@@ -9,11 +9,11 @@ import { sample, seededRand, shuffled } from "./random";
 // The winner stays on to face the next challenger; the loser is out. The last one standing wins.
 
 export const MEMORY_DUEL_ID = "memory-duel";
-export const DUEL_PAIRS = 8; // 16 cards: 4 rows of 4. A tie goes to whoever found the last pair
+export const DUEL_PAIRS = 8; // 16 cards: 4 rows of 4. A tie: a new deck, and they go again
 
 export const MEMORY_DUEL_RULES =
     "🃏 Memory Duel! Everyone faces off one on one, at Concentration. Take turns turning over cards, one at a time, two a turn: " +
-    `find a pair and it's yours, and you go again. Miss, and they turn back over. Most of the ${DUEL_PAIRS} pairs wins the duel (a tie goes to whoever found the last pair). ` +
+    `find a pair and it's yours, and you go again. Miss, and they turn back over. Most of the ${DUEL_PAIRS} pairs wins the duel (a tie: a new deck, and you go again). ` +
     "The winner stays on to face the next challenger; the loser is out. Watch your rival's cards too: the last one standing wins.";
 
 const FACES = ["🍕", "🎸", "👑", "🔑", "🐍", "💎", "🎲", "🧸", "🍩", "🚀", "🌵", "🎩", "🦩", "🍉"];
@@ -93,6 +93,7 @@ export function MemoryDuelBoard(props: {
     watching?: boolean; // online: someone else's turn
     onFlip?: (card: number) => void;
     onDone?: () => void; // the duel is over
+    tied?: boolean; // the duel ended in a tie: they go again
 }) {
     const { deck, open, recent, players } = props;
     const [replay, setReplay] = React.useState(0);
@@ -121,16 +122,17 @@ export function MemoryDuelBoard(props: {
         setSent(true);
         props.onFlip!(i);
     };
-    // the duel's over: the one it's handed to won it (the most pairs, or in a tie, the last pair)
-    const winner = over ? actor : null;
+    // the duel's over: the one it's handed to won it (the most pairs); a tie, and they go again
+    const winner = over && !props.tied ? actor : null;
     let status: string;
     if (replaying)
         status = `${byId(replaying.by).name} turned over ${replaying.cards.map((c) => deck[c]).join(" and ")}${
             replaying.cards.length < 2 ? "." : isPair(deck, replaying) ? ": a pair!" : ": no match."
         }`;
+    else if (over && props.tied) status = `It's a tie, ${DUEL_PAIRS / 2} pairs each! A new deck: you go again.`;
     else if (winner) {
         const got = props.scores[winner.id] || 0;
-        status = `${winner.name} wins the duel, ${got} pairs to ${DUEL_PAIRS - got}${got * 2 === DUEL_PAIRS ? ", with the last pair" : ""}!`;
+        status = `${winner.name} wins the duel, ${got} pairs to ${DUEL_PAIRS - got}!`;
     }
     else if (canFlip)
         status =

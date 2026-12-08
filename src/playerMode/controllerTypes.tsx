@@ -259,6 +259,7 @@ export type Prompt =
           recent: DuelTurn[]; // the turns since the last time a player turned a card over, replayed first
           onFlip?: (card: number) => void;
           onDone?: () => void; // the duel is over
+          tied?: boolean; // ...and it's a tie: they go again, with a new deck
       }
     | {
           kind: "winePour";

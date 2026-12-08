@@ -919,8 +919,10 @@ export abstract class ControllerComps extends ControllerCore {
             board(() => onWinner(winnerId, worstFirst), winnerId);
         };
 
-        const duel = (no: number, a: number, b: number) => {
-            const dseed = hashcode(`${seed}:duel:${no}`);
+        // `again`: a rematch after a tie (a new deck)
+        const duel = (no: number, a: number, b: number, again: number = 0) => {
+            const dseed = hashcode(again ? `${seed}:duel:${no}:again${again}` : `${seed}:duel:${no}`);
+            const key = again ? `${no}r${again}` : `${no}`;
             const deck = duelDeck(dseed);
             const players = [this.player(a), this.player(b)];
             const humanIn = players.some((p) => this.isHuman(p));
@@ -957,12 +959,24 @@ export abstract class ControllerComps extends ControllerCore {
             });
 
             const end = () => {
-                // a tie goes to whoever found the last pair (the board's cleared on their turn)
-                const [w, l] = scores[a] > scores[b] || (scores[a] === scores[b] && actor === a) ? [a, b] : [b, a];
+                if (scores[a] === scores[b]) {
+                    // a tie: a new deck, and they go again
+                    lines.push(`🃏 ${name(a)} and ${name(b)} tied, ${scores[a]} pairs each. A new deck: they go again!`);
+                    const rematch = () => duel(no, a, b, again + 1);
+                    if (!humanIn) return rematch();
+                    const shownRecent = recent;
+                    recent = [];
+                    return this.decide<boolean>(
+                        `md:${seed}:${key}:end`,
+                        (answer) => this.show(prompt({ onDone: () => answer(true), tied: true }, shownRecent)),
+                        rematch
+                    );
+                }
+                const [w, l] = scores[a] > scores[b] ? [a, b] : [b, a];
                 wins[w]++;
                 out.push(l);
                 champ = w;
-                lines.push(`🃏 ${name(w)} beat ${name(l)}, ${scores[w]} pairs to ${scores[l]}${scores[w] === scores[l] ? ", with the last pair" : ""}. ${name(l)} is out!`);
+                lines.push(`🃏 ${name(w)} beat ${name(l)}, ${scores[w]} pairs to ${scores[l]}. ${name(l)} is out!`);
                 const onward = () => {
                     if (next >= queue.length) return finish();
                     const challenger = queue[next++];
@@ -973,7 +987,7 @@ export abstract class ControllerComps extends ControllerCore {
                 const shownRecent = recent;
                 recent = [];
                 this.decide<boolean>(
-                    `md:${seed}:${no}:end`,
+                    `md:${seed}:${key}:end`,
                     (answer) => this.show(prompt({ actorId: w, onDone: () => answer(true) }, shownRecent)),
                     onward
                 );
@@ -989,7 +1003,7 @@ export abstract class ControllerComps extends ControllerCore {
                     const shownRecent = recent;
                     recent = [];
                     return this.decide<number>(
-                        `md:${seed}:${no}:${seen.length}`,
+                        `md:${seed}:${key}:${seen.length}`,
                         (answer) => board(() => this.show(prompt({ onFlip: answer }, shownRecent))),
                         (card) => {
                             turnOver(card);
