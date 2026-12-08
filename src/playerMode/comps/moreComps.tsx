@@ -145,22 +145,16 @@ function LuckyDice(props: CompProps) {
         const s = score + won;
         setKept(dice);
         setScore(s);
-        // a good call: kept a roll that beat the reroll, or rerolled into something better
-        const other = again ? rounds[i].first : rounds[i].again;
-        const good = won >= other[0] + other[1];
-        if (props.recordAnswer) props.recordAnswer(i, good, won);
+        // no right or wrong call: what's a good roll is up to you, and only the total at the end counts
+        if (props.recordAnswer) props.recordAnswer(i, undefined, won);
         props.report(s);
         if (props.pauseClock) props.pauseClock(true);
         setReveal({
             index: i,
             verdict: again ? `🎲 Rolled again: ${won}` : `✋ Kept ${won}`,
-            correctText: (
-                <b>
-                    {again ? `the first roll was ${other[0] + other[1]}` : `rolling again would have given ${other[0] + other[1]}`}
-                </b>
-            ),
-            answerLabel: "The other way",
-            rows: revealRows(props, i, { correct: good, answer: `${won} points` }, (_ok, pick) => `${Number(pick) || 0} points`),
+            correctText: <b>{s} points</b>,
+            answerLabel: "Your total",
+            rows: revealRows(props, i, { answer: `${won} points` }, (_ok, pick) => `${Number(pick) || 0} points`),
         });
     };
     const next = () => {
@@ -199,20 +193,23 @@ function LuckyDice(props: CompProps) {
     );
 }
 
+// The lowest roll a bot keeps: 7 for a sharp one, up to 10 for one that chases big numbers.
+export function keepFrom(skill: number, noise: Rand): number {
+    return Math.round(clamp(7 + 3 * (1 - skill) + 0.6 * gaussian(noise), 7, 10));
+}
+
 function simulateLuckyDice(ctx: SimContext, skill: number, noise: Rand): SimResult {
     const rounds = diceFor(seededRand(ctx.seed), ctx.playerId ?? -1);
-    const answers: boolean[] = [];
     const picks: number[] = [];
+    // Each bot decides what a good roll is, and keeps anything at least that good. A reroll averages 7, so a sharp
+    // bot keeps a 7 or better; the rest chase bigger numbers and throw away good rolls (up to keeping only 10+).
+    const goodEnough = keepFrom(skill, noise);
     rounds.forEach((r) => {
         const first = r.first[0] + r.first[1];
-        const second = r.again[0] + r.again[1];
-        // the odds say: roll again under 7. Sharper bots play them more often
-        const again = chance(noise, 0.6 + 0.4 * skill) ? first < 7 : noise() < 0.5;
-        const won = again ? second : first;
+        const won = first >= goodEnough ? first : r.again[0] + r.again[1];
         picks.push(won);
-        answers.push(won >= (again ? first : second));
     });
-    return { score: picks.reduce((a, b) => a + b, 0), answers, picks };
+    return { score: picks.reduce((a, b) => a + b, 0), picks };
 }
 
 export const LuckyDiceComp: CompDefinition = {

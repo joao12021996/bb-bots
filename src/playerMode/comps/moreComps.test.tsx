@@ -2,7 +2,7 @@
 import { newGame } from "../testing";
 import { ALL_COMPS, compById, QUICK_COMPS, WEEKLY_COMPS } from "./index";
 import { seededRand } from "./random";
-import { burns, diceFor, diceRounds, doorRounds, rollCalls } from "./moreComps";
+import { burns, diceFor, diceRounds, doorRounds, keepFrom, rollCalls } from "./moreComps";
 
 const ctx = (seed: number) => ({ seed, gameState: newGame(8), history: [], participants: newGame(8).houseguests });
 const average = (id: string, skill: number) => {
@@ -51,6 +51,25 @@ describe("Mystery Doors, Lucky Dice, Roll Call and Hot Hands", () => {
         expect(r.score).toBe((r.picks as number[]).reduce((a, b) => a + b, 0));
         expect(comp.progress!(r, 2, ctx(4) as any)).toBe((r.picks as number[])[0] + (r.picks as number[])[1]);
         expect(average("lucky-dice", 1)).toBeGreaterThan(average("lucky-dice", 0));
+    });
+
+    it("Lucky Dice: each bot decides what a good roll is; sharp ones keep a 7, the rest chase bigger numbers", () => {
+        const marks = (skill: number) => Array.from({ length: 200 }, (_, i) => keepFrom(skill, seededRand(i)));
+        const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+        marks(1).forEach((m) => expect(m).toBeGreaterThanOrEqual(7));
+        [...marks(0), ...marks(0.5)].forEach((m) => expect(m).toBeLessThanOrEqual(10));
+        expect(avg(marks(1))).toBeLessThan(7.5);
+        expect(avg(marks(0))).toBeGreaterThan(9);
+        // every roll at or above the bot's mark is kept, everything below is rerolled
+        const rounds = diceFor(seededRand(4), 3);
+        const mark = keepFrom(0.2, seededRand(8));
+        const r = compById("lucky-dice").simulate({ ...ctx(4), playerId: 3 }, 0.2, seededRand(8));
+        rounds.forEach((round, i) => {
+            const first = round.first[0] + round.first[1];
+            expect(r.picks![i]).toBe(first >= mark ? first : round.again[0] + round.again[1]);
+        });
+        // no right or wrong calls: only the total
+        expect(r.answers).toBeUndefined();
     });
 
     it("Lucky Dice: everyone rolls their own dice (the same ones after a reload)", () => {

@@ -734,7 +734,7 @@ describe("after each round: your answer, everyone else's, then the right one", (
                             opponents={[{ hg: bot, score: encodeTurns([4]) }]}
                             report={() => undefined}
                             finish={() => undefined}
-                            recordAnswer={(_i: number, _c: boolean, pick?: number | string) => recorded.push(pick!)}
+                            recordAnswer={(_i: number, _c: boolean | undefined, pick?: number | string) => recorded.push(pick!)}
                         />
                     </StageContext.Provider>,
                     container

@@ -53,7 +53,8 @@ export interface CompProps {
     // Question comps: stop (true) or restart (false) the comp's time limit, for the pause after each answer.
     pauseClock?: (paused: boolean) => void;
     // Question comps: record the player's answer to question `index`, so players after them can see it.
-    recordAnswer?: (index: number, correct: boolean, pick?: number | string) => void;
+    // `correct` left out: a round with no right or wrong (Lucky Dice), where only the pick counts
+    recordAnswer?: (index: number, correct: boolean | undefined, pick?: number | string) => void;
     deals?: EnduranceDeals; // endurance HoH comps only
 }
 

@@ -165,8 +165,8 @@ export function CompPlay(props: CompPlayProps) {
             picks.current.length ? [...picks.current] : undefined,
         ] as const;
     const recordAnswer = React.useCallback(
-        (index: number, correct: boolean, pick?: number | string) => {
-            answers.current[index] = correct;
+        (index: number, correct: boolean | undefined, pick?: number | string) => {
+            if (correct !== undefined) answers.current[index] = correct;
             if (pick !== undefined) picks.current[index] = pick;
             // online: the others see the round come in
             if (onReport && lastReported.current !== null) onReport(lastReported.current, ...sofar());
