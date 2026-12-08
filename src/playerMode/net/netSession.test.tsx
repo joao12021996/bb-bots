@@ -841,7 +841,7 @@ describe("online play", () => {
         all = [host, clients[0], back];
         expect(back.localPlayerId).toBe(6);
         // back halfway through a comp: the bot finishes it first
-        // (a Memory Duel's 12 pairs take a while)
+        // (a Memory Duel's pairs can take a while)
         for (let i = 0; i < 3000 && host.controller!.compOn(); i++) step(hub, all);
         jest.advanceTimersByTime(2000);
         hub.flush();

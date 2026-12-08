@@ -9,7 +9,7 @@ import { sample, seededRand, shuffled } from "./random";
 // The winner stays on to face the next challenger; the loser is out. The last one standing wins.
 
 export const MEMORY_DUEL_ID = "memory-duel";
-export const DUEL_PAIRS = 12; // 24 cards: 3 rows of 8. A tie goes to whoever found the last pair
+export const DUEL_PAIRS = 8; // 16 cards: 4 rows of 4. A tie goes to whoever found the last pair
 
 export const MEMORY_DUEL_RULES =
     "🃏 Memory Duel! Everyone faces off one on one, at Concentration. Take turns turning over cards, one at a time, two a turn: " +
