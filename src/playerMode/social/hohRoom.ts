@@ -12,7 +12,8 @@ import { bestReason, convincedText, PitchReason, reasonBonus, reasonFit, unconvi
 export type VisitPitch =
     | { kind: "plea" } // "keep me off the block this week"
     | { kind: "target"; targetId: number; reason?: PitchReason } // "you should nominate X, and here's why"
-    | { kind: "deal" }; // "keep me safe this week, and you're safe with me if I win HoH next week"
+    | { kind: "deal" } // "keep me safe this week, and you're safe with me if I win HoH next week"
+    | { kind: "pawn" }; // "if you need a pawn, I'll go up"
 
 export type HohVisitor = (VisitPitch | { kind: "chat" }) & { fromId: number };
 
@@ -36,6 +37,9 @@ export interface HohRoom {
     pawns?: { id: number; yes: boolean }[]; // allies the HoH asked to go up as a pawn, and what they said
     pawnPending?: number[]; // players asked to go up as a pawn, who answer before the nomination ceremony
     pawnAsked?: boolean; // a bot HoH has decided whether to ask a player to be its pawn
+    // players who offered to go up as a bot HoH's pawn, and the HoH said yes, but really wants them gone: they
+    // go up, believing they're safe, and they're the target (a secret: nobody's told)
+    pawnTrap?: number[];
     done?: boolean;
 }
 
@@ -165,6 +169,12 @@ export function answerVisitor(
         if (!room.promised.includes(from.id)) room.promised.push(from.id);
         return { text: `You promised ${from.name} they're safe this week.`, good: true };
     }
+    if (visitor.kind === "pawn") {
+        if (!accept) return { text: `You told ${from.name} you won't need them as a pawn.`, good: true };
+        shiftRelationship(gs, hohId, from.id, 0.04);
+        room.pawns = [...(room.pawns || []).filter((p) => p.id !== from.id), { id: from.id, yes: true }];
+        return { text: `You took ${from.name} up on it: they'll go up as your pawn.`, good: true };
+    }
     if (visitor.kind === "deal") {
         if (!accept) {
             shiftRelationship(gs, hohId, from.id, -0.04);
@@ -224,6 +234,24 @@ export function visitBotHoh(
         }
         const fit = pitch.reason ? reasonFit(hoh, target, human, pitch.reason) : 0;
         return { text: unconvincedText(pitch.reason, fit, hoh.name, target.name), good: false };
+    }
+
+    if (pitch.kind === "pawn") {
+        // a HoH who wants you gone anyway is happy to hear it: it says yes, and you're the real target
+        const wantsOut = rel < -0.15 || (inDanger && rel < 0.3);
+        const yes = `${hoh.name} smiled: "That would really help me out. Don't worry, you're not the target. I'll make sure you're still here on eviction night."`;
+        room.pawns = (room.pawns || []).filter((p) => p.id !== humanId);
+        if (wantsOut && rand() < 0.8) {
+            room.pawns.push({ id: humanId, yes: true });
+            room.pawnTrap = [...(room.pawnTrap || []), humanId];
+            return { text: yes, good: true };
+        }
+        if (rand() < clamp(0.35 + rel * 0.6, 0.1, 0.9)) {
+            shiftRelationship(gs, hoh.id, humanId, 0.04);
+            room.pawns.push({ id: humanId, yes: true });
+            return { text: yes, good: true };
+        }
+        return { text: `${hoh.name} thanked you, but said they already have their nominations worked out.`, good: false };
     }
 
     const promise = (sincerity: number) => {

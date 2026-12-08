@@ -324,6 +324,12 @@
     gap: 6px;
     padding: 0 8px 4px;
 }
+/* the options sit together by colour: deals, then the jury and veto asks, then the risky ones, then plain talk */
+.bbb-talk-chips > .is-success { order: 1; }
+.bbb-talk-chips > .is-info { order: 2; }
+.bbb-talk-chips > .is-warning { order: 3; }
+.bbb-talk-chips > .is-danger { order: 4; }
+.bbb-talk-chips > .is-light { order: 5; }
 /* what you can do with them: actions, and the picker an action needs */
 .bbb-talk-menu {
     display: flex;

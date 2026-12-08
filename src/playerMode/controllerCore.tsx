@@ -757,6 +757,15 @@ export abstract class ControllerCore {
                 sl.holderId = holder.id;
                 const info = POWERS[sl.id];
                 this.tell([holder.id], `🤫 ${audience ? "The audience voted, and you" : "You"} secretly received the ${info.emoji} ${info.name}. ${info.howTo}`);
+                // the only player, on their own device: it's theirs, so they hear it straight, not the house's version
+                if (this.isHuman(holder) && s.humanIds.length === 1 && !this.net) {
+                    this.announce(`🤫 You got a secret power: ${info.emoji} ${info.name}`, [
+                        audience ? "📺 The audience has voted, and they picked you." : "Out of everyone in the house, it went to you.",
+                        info.howTo,
+                        "The house only knows that someone got a secret power. Not who, and not what it does. Keep it that way.",
+                    ]);
+                    return;
+                }
                 this.announce("🤫 A secret power", [
                     audience
                         ? "📺 The audience has voted, and somewhere in this house, one houseguest just received a secret power."

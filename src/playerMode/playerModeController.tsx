@@ -274,6 +274,11 @@ export class PlayerModeController extends ControllerHouse {
                     ? `👑 ${hoh.name} took your deal: you're safe this week, and ${hoh.name} is safe with you next week.`
                     : `👑 ${hoh.name} turned down your deal.`
             );
+        } else if (visitor.kind === "pawn") {
+            this.tell(
+                [visitor.fromId],
+                accept ? `👑 ${hoh.name} took you up on it: you're going up as their pawn.` : `👑 ${hoh.name} won't need you as a pawn.`
+            );
         } else if (visitor.kind === "target" && !accept) {
             this.tell([visitor.fromId], `👑 ${hoh.name} wasn't sold on nominating ${this.player(visitor.targetId).name}.`);
         }
@@ -593,6 +598,13 @@ export class PlayerModeController extends ControllerHouse {
             return botPawnTalk(gs, getById(gs, hohId), week.nomineeIds || newNomineeIds, newNomineeIds);
         });
         week.pawns = [...(week.pawns || []), ...talks];
+        // players who offered to go up as its pawn, and it said yes: it told them they're not the target (true, or not:
+        // see pawnTrap). If they go home, it was a lie, and they'll know
+        const room = week.room;
+        if (room && room.hohId === hohId)
+            (room.pawns || [])
+                .filter((p) => p.yes && newNomineeIds.includes(p.id) && this.isHuman({ id: p.id }) && !week.pawns!.some((t) => t.toId === p.id))
+                .forEach((p) => (week.pawns = [...week.pawns!, { hohId, toId: p.id, believed: true }]));
         const hoh = this.player(hohId);
         talks.forEach((t) =>
             this.tell([t.toId], `🤫 ${hoh.name} pulled you aside after the ceremony: "You're not the target this week."`)

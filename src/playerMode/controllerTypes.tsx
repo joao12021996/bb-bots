@@ -74,7 +74,8 @@ export interface WeekProgress {
     intel?: { [askerId: number]: { [voterId: number]: number } }; // vote counting: what each voter said they'd do
     hinky?: { voterId: number; targetId: number }[]; // players whose vote went against the house
     exitShown?: number[]; // evicted players who've been told why they went home
-    goodbyes?: { playerId: number; evictedId: number }[]; // players who can send a message to someone they evicted
+    // players who can send a goodbye message to someone evicted (helped: they voted them out, or nominated them)
+    goodbyes?: { playerId: number; evictedId: number; helped?: boolean }[];
     juryHouse?: string[]; // what happened in the jury house this week
     roundtable?: string[]; // the finale jury roundtable, once it's happened
     // final-two speeches and jury questions, in progress

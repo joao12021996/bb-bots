@@ -43,6 +43,12 @@ function visitorPitch(
             yes: "🛡️ You're safe",
             no: "No promises",
         };
+    if (v.kind === "pawn")
+        return {
+            line: "If you need a pawn this week, I'll go up. Just make sure I'm still here on eviction night.",
+            yes: "🙋 You're my pawn",
+            no: "I won't need you",
+        };
     if (v.kind === "deal")
         return {
             line: "Let's make a deal. Keep me off the block this week, and if I win HoH next week, you're safe with me.",
@@ -311,6 +317,9 @@ export function HohVisitScreen(props: HohRoomProps) {
                     <BigButton kind="success" onClick={() => go({ kind: "deal" })}>
                         🤝 Offer a deal
                     </BigButton>
+                    <BigButton kind="primary" onClick={() => go({ kind: "pawn" })}>
+                        🙋 Offer to be a pawn
+                    </BigButton>
                     {others.length > 0 && (
                         <BigButton kind="warning" onClick={() => setMode({ kind: "pickTarget" })}>
                             🗡️ Pitch a nominee
@@ -319,7 +328,8 @@ export function HohVisitScreen(props: HohRoomProps) {
                 </div>
                 <Subtle>
                     A deal: {hoh.name} keeps you safe this week, and you keep them safe if you win HoH next
-                    week.
+                    week. A pawn goes up on purpose, to help the HoH get the real target out. It earns a favour, if
+                    the HoH means it.
                 </Subtle>
                 <BigButton kind="light" onClick={() => go(null)}>
                     Stay downstairs

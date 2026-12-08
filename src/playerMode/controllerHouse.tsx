@@ -92,6 +92,19 @@ export abstract class ControllerHouse extends ControllerSocial {
         const gs = s.gameState;
         const jury = this.juryBook;
         this.reseed("jury");
+        // every player still in the house can send a goodbye message (or say nothing): to a juror, it matters
+        const counted = !(hohId !== undefined && votes[hohId] === undefined && Object.keys(votes).length === 0);
+        evictedIds.forEach((e) =>
+            this.alivePlayers
+                .filter((p) => p.id !== e && this.isHuman(p))
+                .forEach(
+                    (p) =>
+                        (s.week.goodbyes = [
+                            ...(s.week.goodbyes || []),
+                            { playerId: p.id, evictedId: e, helped: counted && (p.id === hohId || votes[p.id] === e) },
+                        ])
+                )
+        );
         evictedIds.forEach((e) => {
             if (!getById(gs, e).isJury) return;
             if (hohId !== undefined) addGrudge(jury, e, hohId, -0.25, how);
@@ -115,11 +128,6 @@ export abstract class ControllerHouse extends ControllerSocial {
                 .forEach((c) => addGrudge(jury, e, c.fromId, -0.25, "lied to my face"));
             const lines = newcomerTalks(gs, jury, e, this.jurorIds());
             s.week.juryHouse = [...(s.week.juryHouse || []), ...lines];
-            // players who put them there can send a goodbye message
-            if (hohId !== undefined && votes[hohId] === undefined && Object.keys(votes).length === 0) return;
-            this.alivePlayers
-                .filter((p) => p.id === hohId || votes[p.id] === e)
-                .forEach((p) => (s.week.goodbyes = [...(s.week.goodbyes || []), { playerId: p.id, evictedId: e }]));
         });
     }
 
@@ -146,13 +154,14 @@ export abstract class ControllerHouse extends ControllerSocial {
         s.week.juryHouse = [];
     }
 
-    // After an eviction, players who put a juror there can send them a goodbye message. How it lands
-    // depends on the juror: objective jurors respect a game move, bitter ones want an apology.
+    // After an eviction, every player still in the house can send the evicted houseguest a goodbye message, or say
+    // nothing. To a juror it matters: whoever helped send them there gets judged on it (objective jurors respect a
+    // game move, bitter ones want an apology), and a kind word from anyone else is remembered at the finale.
     protected goodbyes() {
         const s = this.state;
         const list = (s.week.goodbyes || []).filter((g) => !this.player(g.playerId).isEvicted && this.isHuman({ id: g.playerId }));
         if (list.length === 0) return this.goTo(this.battleBackDue() ? Step.BattleBack : Step.WeekStart);
-        const { playerId, evictedId } = list[0];
+        const { playerId, evictedId, helped } = list[0];
         const done = () => {
             s.week.goodbyes = list.slice(1);
             this.save();
@@ -160,18 +169,29 @@ export abstract class ControllerHouse extends ControllerSocial {
         };
         const player = this.player(playerId);
         const juror = this.player(evictedId);
-        const tones: SpeechTone[] = [
-            { id: "game", label: "🎯 It was a game move", blurb: "Explain it was strategy, not personal. Respected by jurors who judge the game." },
-            { id: "sorry", label: "🙏 Apologize", blurb: "Say you're sorry it had to be them. Goes a long way with jurors who vote with their hearts." },
-            { id: "gloat", label: "😈 Gloat", blurb: "Tell them exactly why they had to go. Nobody likes this. Some respect it." },
-            { id: "silent", label: "🤐 Say nothing", blurb: "No message at all. Some jurors won't even notice. Some will." },
-        ];
+        // `helped` left out: an old save, where only those who sent them home got to say goodbye
+        const sentHome = helped !== false;
+        const tones: SpeechTone[] = sentHome
+            ? [
+                  { id: "game", label: "🎯 It was a game move", blurb: "Explain it was strategy, not personal. Respected by jurors who judge the game." },
+                  { id: "sorry", label: "🙏 Apologize", blurb: "Say you're sorry it had to be them. Goes a long way with jurors who vote with their hearts." },
+                  { id: "gloat", label: "😈 Gloat", blurb: "Tell them exactly why they had to go. Nobody likes this. Some respect it." },
+                  { id: "silent", label: "🤐 Say nothing", blurb: "No message at all. Some jurors won't even notice. Some will." },
+              ]
+            : [
+                  { id: "kind", label: "🫂 Wish them well", blurb: "A warm goodbye. Jurors who vote with their hearts remember who was kind." },
+                  { id: "respect", label: "🎯 Respect their game", blurb: "Tell them they played hard. Lands with jurors who judge the game." },
+                  { id: "silent", label: "🤐 Say nothing", blurb: "No message. You didn't send them home, so most won't mind." },
+              ];
+        const juryText = juror.isJury
+            ? "They're heading to the jury house, and they'll have a vote at the finale."
+            : "They won't be on the jury, but houseguests have been known to come back.";
         this.privately(playerId, `${player.name}, a message for ${juror.name}`, () =>
             this.show({
                 kind: "speech",
                 actorId: playerId,
                 title: `Goodbye message to ${juror.name}`,
-                text: `${juror.name} is heading to the jury house, and they'll have a vote at the finale. You helped send them there. Anything to say?`,
+                text: `${juror.name} has been evicted. ${juryText}${sentHome ? " You helped send them there." : ""} Anything to say?`,
                 tones,
                 deliver: (toneId) => {
                     const type = this.jurorTypeOf(evictedId);
@@ -179,10 +199,16 @@ export abstract class ControllerHouse extends ControllerSocial {
                         game: [type === "objective" ? 0.25 : 0.05, "explained it was just a game move"],
                         sorry: [type === "bitter" ? 0.25 : 0.05, "apologized on my way out"],
                         gloat: [type === "objective" ? -0.1 : -0.35, "gloated when I left"],
-                        silent: [type === "bitter" ? -0.08 : 0, "didn't even say goodbye"],
+                        silent: sentHome ? [type === "bitter" ? -0.08 : 0, "didn't even say goodbye"] : [0, ""],
+                        kind: [type === "bitter" ? 0.15 : 0.05, "wished me well on my way out"],
+                        respect: [type === "objective" ? 0.12 : 0.04, "respected the game I played"],
                     };
                     const [amount, reason] = effect[toneId];
                     if (amount !== 0) addGrudge(this.juryBook, evictedId, playerId, amount, reason);
+                    // a player who was evicted gets the message
+                    const tone = tones.find((t) => t.id === toneId);
+                    if (toneId !== "silent" && tone && this.isHuman({ id: evictedId }))
+                        this.tell([evictedId], `💌 A goodbye message from ${player.name}: ${tone.label}.`);
                     this.save();
                     return [
                         toneId === "silent" ? "(no message)" : `Your message is on its way to ${juror.name}.`,

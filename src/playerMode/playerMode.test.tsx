@@ -1009,6 +1009,34 @@ describe("HoH room one-on-ones", () => {
         expect(deals).toBeGreaterThan(25);
     });
 
+    it("offering to go up as a pawn: a HoH who likes you means it; one who wants you gone says yes and sets you up", () => {
+        const offer = (feel: number) => {
+            let yes = 0;
+            let traps = 0;
+            for (let seed = 0; seed < 60; seed++) {
+                const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+                getById(gs, 0).relationships[1] = feel;
+                getById(gs, 1).relationships[0] = feel;
+                rng().seed(seed);
+                const room = openHohRoom(gs, emptyBook(), 0, [1], []);
+                const outcome = visitBotHoh(gs, room, [], 1, { kind: "pawn" }, 2);
+                if (outcome.good) {
+                    yes++;
+                    expect(room.pawns).toEqual([{ id: 1, yes: true }]);
+                    // it says the same thing either way: you can't tell
+                    expect(outcome.text).toContain("you're not the target");
+                }
+                if ((room.pawnTrap || []).includes(1)) traps++;
+            }
+            return { yes, traps };
+        };
+        const friend = offer(0.8);
+        expect(friend.yes).toBeGreaterThan(40);
+        expect(friend.traps).toBe(0);
+        const enemy = offer(-0.6);
+        expect(enemy.traps).toBeGreaterThan(30);
+    });
+
     it("breaking a promise made in the HoH room costs the player, and ends the deal", () => {
         const controller = newController(10, [0], 11);
         playUntil(controller, true, (p) => p.kind === "hohRoom");
@@ -2781,7 +2809,7 @@ describe("the jury", () => {
         expect(view.find((v) => v.juror.id === 4)!.reasons).toContain("broke a promise to me");
         expect(controller.juryBook.grudges[4][3].reasons).toEqual(expect.arrayContaining(["put me on the block", "told me I wasn't the target"]));
         // the player who voted them out gets to send a goodbye message
-        expect(controller.state.week.goodbyes).toEqual([{ playerId: 0, evictedId: 4 }]);
+        expect(controller.state.week.goodbyes).toEqual([{ playerId: 0, evictedId: 4, helped: true }]);
     });
 
     it("full seasons hold a jury roundtable, send goodbye messages, and explain the jury's votes", () => {

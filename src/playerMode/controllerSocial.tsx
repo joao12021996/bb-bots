@@ -1002,6 +1002,15 @@ export abstract class ControllerSocial extends ControllerComps {
         if (gap > 1 && byThreat[0].id !== love && r() < this.strategy().threatVote) choice = { id: byThreat[0].id };
         // easy bots sometimes just vote with their gut
         if (r() < this.strategy().gut) choice = { id: leastLiked(noms).id };
+        // a bot HoH's pawn: the HoH's allies and friends keep a real pawn safe, and vote out one it set up
+        const room = this.state.week.room;
+        if (room && !this.isHuman({ id: room.hohId }) && noms.length > 1) {
+            const close = this.allyIds(room.hohId).includes(voter.id) || (voter.relationships[room.hohId] ?? 0) > 0.25;
+            const trap = noms.find((n) => (room.pawnTrap || []).includes(n.id));
+            const pawn = noms.find((n) => !(room.pawnTrap || []).includes(n.id) && (room.pawns || []).some((p) => p.yes && p.id === n.id));
+            if (close && trap && trap.id !== love && r() < 0.75) choice = { id: trap.id };
+            else if (close && pawn && choice.id === pawn.id && r() < 0.75) choice = { id: leastLiked(noms.filter((n) => n.id !== pawn.id)).id };
+        }
         const promised = promisedVotes(this.ledger, voter.id, gs.phase).filter((id) => noms.some((n) => n.id === id));
         if (!promised.includes(choice.id)) return choice;
         if (r() >= this.honor(voter.id, choice.id)) return choice;
