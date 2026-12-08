@@ -623,6 +623,8 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         promisedIds={prompt.promisedIds}
                         notes={prompt.notes}
                         friendly={prompt.friendly}
+                        preselected={prompt.preselected}
+                        noneCheck={prompt.noneCheck}
                         resolve={prompt.resolve}
                     />
                 );

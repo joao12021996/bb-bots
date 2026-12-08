@@ -1177,6 +1177,10 @@ export class PlayerModeController extends ControllerHouse {
         const savedChoice = this.locked<{ id: number; reason: string }>(choiceKey);
         if (savedChoice) return afterChoice({ decision: savedChoice.id >= 0 ? getById(gsAtStart, savedChoice.id) : null, reason: savedChoice.reason });
         if (this.isHuman(pov)) {
+            // on the block yourself: saving yourself is picked to start with (you can change it)
+            const onBlock = noms.some((n) => n.id === pov.id);
+            // an ally on the block: not using it asks first, against misclicks
+            const allies = noms.filter((n) => n.id !== pov.id && this.allyIds(pov.id).includes(n.id));
             this.privately(pov.id, `${pov.name}, veto holder`, () =>
                 this.show({
                     kind: "choose",
@@ -1187,6 +1191,11 @@ export class PlayerModeController extends ControllerHouse {
                     count: 1,
                     noneLabel: "Don't use the veto",
                     confirmLabel: "Use the veto",
+                    preselected: onBlock ? [pov.id] : undefined,
+                    noneCheck:
+                        allies.length > 0
+                            ? `${allies.map((a) => a.name).join(" and ")} ${allies.length === 1 ? "is" : "are"} in your alliance and on the block. Are you sure you don't want to use the veto?`
+                            : undefined,
                     resolve: (ids) =>
                         this.vetoSpeechPrompt(pov, hoh, noms, ids.length > 0, () => {
                             refresh();

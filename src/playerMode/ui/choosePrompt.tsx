@@ -14,6 +14,8 @@ interface ChoosePromptProps {
     promisedIds?: number[]; // houseguests the player promised safety in the HoH room
     notes?: { [id: number]: string }; // a line under each option
     friendly?: boolean; // picking someone does them a favour: no red button
+    preselected?: number[]; // picked to start with (they can change it)
+    noneCheck?: string; // picking nobody asks this first ("are you sure?"), against misclicks
     readOf?: (id: number) => { label: string; emoji: string; day: number } | null; // the player's last read on each one
     resolve: (ids: number[]) => void;
 }
@@ -22,9 +24,14 @@ interface ChoosePromptProps {
 export function ChoosePrompt(props: ChoosePromptProps) {
     // one houseguest to pick, or not: it's a yes or no, so they're already picked
     const [selected, setSelected] = React.useState<number[]>(() =>
-        props.options.length === 1 && props.count === 1 && props.noneLabel ? [props.options[0].id] : []
+        props.preselected
+            ? props.preselected.filter((id) => props.options.some((o) => o.id === id)).slice(0, props.count)
+            : props.options.length === 1 && props.count === 1 && props.noneLabel
+            ? [props.options[0].id]
+            : []
     );
     const [submitted, setSubmitted] = React.useState(false);
+    const [checking, setChecking] = React.useState(false); // asking "are you sure?" before picking nobody
 
     const toggle = (id: number) => {
         if (selected.includes(id)) {
@@ -83,12 +90,23 @@ export function ChoosePrompt(props: ChoosePromptProps) {
                     {props.confirmLabel}
                     {props.count > 1 ? ` (${selected.length}/${props.count})` : ""}
                 </BigButton>
-                {props.noneLabel && (
-                    <BigButton kind="light" disabled={submitted} onClick={() => submit([])}>
+                {props.noneLabel && !checking && (
+                    <BigButton kind="light" disabled={submitted} onClick={() => (props.noneCheck ? setChecking(true) : submit([]))}>
                         {props.noneLabel}
                     </BigButton>
                 )}
             </div>
+            {checking && (
+                <div className="bbb-none-check">
+                    <Subtle>⚠️ {props.noneCheck}</Subtle>
+                    <BigButton kind="danger" disabled={submitted} onClick={() => submit([])}>
+                        Yes, {props.noneLabel!.charAt(0).toLowerCase() + props.noneLabel!.slice(1)}
+                    </BigButton>
+                    <BigButton kind="light" disabled={submitted} onClick={() => setChecking(false)}>
+                        No, go back
+                    </BigButton>
+                </div>
+            )}
         </Panel>
     );
 }

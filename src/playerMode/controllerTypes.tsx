@@ -341,6 +341,8 @@ export type Prompt =
           promisedIds?: number[]; // houseguests the player promised safety (picking them breaks the promise)
           notes?: { [id: number]: string }; // a line under each option (the Veto draw: their comp wins)
           friendly?: boolean; // picking someone does them a favour: no red button
+          preselected?: number[]; // picked to start with (they can change it)
+          noneCheck?: string; // picking nobody asks this first ("are you sure?"), against misclicks
           resolve: (ids: number[]) => void;
       }
     | { kind: "ownMoves"; actorId: number; moves: Move[]; onDone: (ids: string[]) => void }

@@ -1382,3 +1382,29 @@ describe("guided seasons", () => {
         expect(c.querySelector(".bbb-coach")).toBeNull();
     });
 });
+
+describe("the veto ceremony screen", () => {
+    const hg = (id: number) => ({ id, name: `HG${id}`, imageURL: "" } as any);
+    it("on the block yourself: saving yourself is picked to start with, and you can change it", () => {
+        const { ChoosePrompt } = require("./choosePrompt");
+        let got: number[] | null = null;
+        const c = mount(
+            <ChoosePrompt title="Veto" text="" options={[hg(1), hg(2)]} count={1} noneLabel="Don't use the veto" confirmLabel="Use the veto" actor={hg(2)} preselected={[2]} resolve={(ids: number[]) => (got = ids)} />
+        );
+        click(c, "Use the veto");
+        expect(got).toEqual([2]);
+    });
+    it("an ally on the block: not using it asks first", () => {
+        const { ChoosePrompt } = require("./choosePrompt");
+        let got: number[] | null = null;
+        const c = mount(
+            <ChoosePrompt title="Veto" text="" options={[hg(1), hg(2)]} count={1} noneLabel="Don't use the veto" confirmLabel="Use the veto" actor={hg(3)} noneCheck="Are you sure?" resolve={(ids: number[]) => (got = ids)} />
+        );
+        click(c, "Don't use the veto");
+        expect(got).toBeNull();
+        click(c, "No, go back");
+        click(c, "Don't use the veto");
+        click(c, "Yes, don't use the veto");
+        expect(got).toEqual([]);
+    });
+});
