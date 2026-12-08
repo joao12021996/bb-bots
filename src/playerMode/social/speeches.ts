@@ -3,13 +3,14 @@ import { rng } from "../../utils";
 import { shiftRelationship, socialFactor } from "./relationships";
 import { Deal } from "./hohRoom";
 import { PawnTalk, tellPawn } from "./pawnTalk";
+import { PersonalityId } from "./personality";
 
 // Speeches: at the nomination ceremony, the veto ceremony and on eviction night, players say a few words,
 // and the tone they pick shifts relationships. Gracious keeps the peace, pawn talk reassures a nominee
 // ("you're not the target"), a call-out picks a fight, and a promise offers safety next week.
 // Promises are recorded as deals: whoever made one owes that safety if they win the next HoH.
 
-export type SpeechToneId = "gracious" | "pawn" | "callout" | "promise";
+export type SpeechToneId = "gracious" | "pawn" | "callout" | "promise" | "broken";
 
 export interface SpeechResult {
     lines: string[]; // what was said, then how the house took it
@@ -79,10 +80,18 @@ export function nominationSpeech(
     nomineeIds: number[],
     tone: SpeechToneId,
     ids: number[],
-    humanIds: number[]
+    humanIds: number[],
+    broke: number[] = [] // nominees who really did break their word to the HoH (or got caught lying to them)
 ): SpeechResult {
     const talks: PawnTalk[] = [];
     const name = (id: number) => getById(gs, id).name;
+    if (tone === "broken" && ids.length > 0) {
+        // "you broke your promise to me": the nominee answers it (see answerBrokenPromise)
+        const target = ids[0];
+        // everyone else on the block isn't the reason
+        nomineeIds.filter((id) => id !== target).forEach((id) => shiftRelationship(gs, hohId, id, 0.02));
+        return { lines: [`“${name(target)}, you gave me your word, and you broke it. That's why you're on the block.”`], talks };
+    }
     if (tone === "pawn") {
         const lines = [`“${ids.map(name).join(" and ")}, you are not my target this week.”`];
         ids.forEach((id) => {
@@ -110,6 +119,44 @@ export function nominationSpeech(
         lines: [`“This is strictly a game move. I respect every one of you.”`, `🙂 The nominees took it about as well as anyone can.`],
         talks,
     };
+}
+
+export type BrokenReply = "deny" | "silent";
+
+// Told "you broke your promise to me" at the nominations, the nominee answers: denies it and calls the HoH a liar, or
+// stays silent. `true`: they really did break their word to the HoH (or got caught lying to them).
+//  - true, silent: the house thinks the nomination is fair
+//  - true, denied: most of the house knows what happened: the denial costs the nominee
+//  - made up, silent: the HoH mostly gets away with it, though the nominee doesn't forget
+//  - made up, denied: the house believes the nominee: the HoH looks like a liar
+export function answerBrokenPromise(gs: MutableGameState, hohId: number, targetId: number, isTrue: boolean, reply: BrokenReply): string[] {
+    const hoh = getById(gs, hohId).name;
+    const target = getById(gs, targetId).name;
+    const house = others(gs, hohId, targetId);
+    if (reply === "silent") {
+        if (isTrue) {
+            house.forEach((hg) => hg.relationships[targetId] < 0.5 && shiftRelationship(gs, hohId, hg.id, 0.03));
+            return [`🤐 ${target} said nothing. They couldn't argue with that, and the house thinks it's fair.`];
+        }
+        shiftRelationship(gs, hohId, targetId, -0.08);
+        house.forEach((hg) => hg.relationships[targetId] < 0.3 && shiftRelationship(gs, targetId, hg.id, -0.02));
+        return [`🤐 ${target} said nothing. Some of the house takes that as a yes.`];
+    }
+    if (isTrue) {
+        shiftRelationship(gs, hohId, targetId, -0.06);
+        house.forEach((hg) => hg.relationships[targetId] < 0.5 && shiftRelationship(gs, targetId, hg.id, -0.03));
+        return [`🗣️ “That's a lie, ${hoh}!”`, `😒 But most of the house knows what ${target} did. Denying it didn't help them.`];
+    }
+    shiftRelationship(gs, hohId, targetId, -0.14);
+    house.forEach((hg) => shiftRelationship(gs, hohId, hg.id, hg.relationships[targetId] > 0.3 ? -0.05 : -0.02));
+    return [`🗣️ “That's a lie, ${hoh}! I never broke any promise to you.”`, `😬 The house believes ${target}. ${hoh} looks like they made it up.`];
+}
+
+// A bot told it broke its word: one that never did almost always says so; one that did mostly takes it quietly,
+// unless it has the nerve to lie about it.
+export function botBrokenReply(isTrue: boolean, personality?: PersonalityId): BrokenReply {
+    const nerve = personality === "villain" || personality === "mastermind" ? 0.3 : 0;
+    return rand() < (isTrue ? 0.2 + nerve : 0.85) ? "deny" : "silent";
 }
 
 // The veto holder's speech at the veto ceremony.

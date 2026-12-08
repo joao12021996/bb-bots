@@ -19,6 +19,7 @@ import { DAY_PART, dayOf } from "./days";
 import { audienceScore, botGhostSwap, botOverthrow, HOLDABLE, PowerId, POWERS, PowerSlot, PowersState } from "./social/powers";
 import { FeedLine } from "./social/feed";
 import { listNames } from "../utils/listStrings";
+import { dayLabel } from "./days";
 import { HOH } from "./terms";
 import { final2Partners, Ledger } from "./social/promises";
 import { writeSave } from "./save/serialize";
@@ -135,6 +136,36 @@ export abstract class ControllerCore {
     }
 
     // the season as the players saw it, for memory comps (the daily season: from the moment the player took over)
+    // A houseguest's record as HoH and veto holder, as the house saw it: who they nominated, and who they used the
+    // veto on. A secret HoH week stays secret (except to that HoH) until the season's over.
+    public powerRecord(id: number, viewerId?: number): string[] {
+        const over = this.state.step === Step.GameOver;
+        const secretWeeks = this.powers.slots.filter((sl) => sl.id === "secretHoh").map((sl) => sl.week);
+        const name = (x: number) => this.player(x).name;
+        const lines: string[] = [];
+        this.compHistory.forEach((w) => {
+            const day = dayLabel(this.state.gameState, w.week, 0);
+            if (w.hohId === id && (over || viewerId === id || !secretWeeks.includes(w.week))) {
+                const noms = w.firstNomineeIds || w.nomineeIds;
+                if (noms.length > 0) lines.push(`👑 ${day}: as HoH, nominated ${listNames(noms.map(name))}`);
+            }
+            if (w.povId === id) {
+                if (!w.firstNomineeIds) lines.push(`🏅 ${day}: won the veto`);
+                else {
+                    const saved = w.firstNomineeIds.filter((n) => !w.nomineeIds.includes(n) && n !== w.blockbusterId);
+                    lines.push(
+                        saved.length === 0
+                            ? `🏅 ${day}: won the veto, didn't use it`
+                            : saved.includes(id)
+                            ? `🏅 ${day}: won the veto, used it on themselves`
+                            : `🏅 ${day}: won the veto, used it on ${listNames(saved.map(name))}`
+                    );
+                }
+            }
+        });
+        return lines;
+    }
+
     get compHistory(): WeekRecord[] {
         return seenHistory(this.state.history, this.state.joinedAt);
     }

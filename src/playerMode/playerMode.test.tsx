@@ -12,7 +12,7 @@ import { Alliance, betray, botNominate, createAlliance, emptyBook, holdMeeting }
 import { openHohRoom, pComesUp, visitBotHoh } from "./social/hohRoom";
 import { bestReason, reasonFit } from "./social/pitch";
 import { botPawnTalk, NOMINATION_HIT, nominationHit, settlePawnTalk, tellPawn } from "./social/pawnTalk";
-import { evictionSpeech, makePromise, nominationSpeech, vetoSpeech } from "./social/speeches";
+import { answerBrokenPromise, botBrokenReply, evictionSpeech, makePromise, nominationSpeech, vetoSpeech } from "./social/speeches";
 import { botGuess, closestGuesses, makeTiebreaker } from "./comps/tiebreaker";
 import { botHide, hideOutcome, tiebreakHouse } from "./comps/hideTiebreak";
 import { botFlip, DUEL_PAIRS, duelDeck, Matched, MEMORY_DUEL_ID, recall } from "./comps/memoryDuel";
@@ -1275,6 +1275,24 @@ describe("pawn talk", () => {
     });
 });
 
+describe("record in power", () => {
+    it("shows who a houseguest nominated as HoH and who they used the veto on", () => {
+        const c = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(8), BigBrotherVanilla), [0]));
+        c.state.history.push(
+            { week: 1, hohId: 3, firstNomineeIds: [1, 2], nomineeIds: [1, 4], povId: 2, evictedIds: [1] },
+            { week: 2, hohId: 5, firstNomineeIds: [3, 6], nomineeIds: [3, 6], povId: 3, evictedIds: [6] },
+            { week: 3, hohId: 2, firstNomineeIds: [3, 7], nomineeIds: [5, 7], povId: 3, evictedIds: [7] }
+        );
+        const record = c.powerRecord(3, 0);
+        expect(record[0]).toMatch(/as HoH, nominated HG1 and HG2/);
+        expect(record[1]).toMatch(/won the veto, didn't use it/);
+        expect(record[2]).toMatch(/won the veto, used it on themselves/);
+        expect(c.powerRecord(2, 0).join(" ")).toMatch(/used it on themselves/);
+        expect(c.powerRecord(2, 0).join(" ")).toMatch(/as HoH, nominated HG3 and HG7/);
+        expect(c.powerRecord(4, 0)).toEqual([]);
+    });
+});
+
 describe("speeches", () => {
     function house(): MutableGameState {
         return new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
@@ -1299,6 +1317,37 @@ describe("speeches", () => {
         expect(getById(gs2, 1).relationships[0]).toBeLessThan(target - 0.1);
         expect(getById(gs2, 3).relationships[0]).toBeGreaterThan(fan);
         expect(result.talks.map((t) => t.toId)).toEqual([2]);
+    });
+
+    it("a broken-promise nomination: the nominee denies it or stays silent, and whether it's true decides who the house believes", () => {
+        const start = () => {
+            const gs = house();
+            [0, 1, 3].forEach((a) => [0, 1, 3].forEach((b) => a !== b && (getById(gs, a).relationships[b] = 0)));
+            return gs;
+        };
+        const said = nominationSpeech(start(), 0, [1, 2], "broken", [1], [0]);
+        expect(said.lines[0]).toContain("you broke it");
+        // made up, and denied: the house turns on the HoH
+        let gs = start();
+        const lines = answerBrokenPromise(gs, 0, 1, false, "deny");
+        expect(lines.join(" ")).toContain("lie");
+        expect(getById(gs, 3).relationships[0]).toBeLessThan(0);
+        expect(getById(gs, 1).relationships[0]).toBeLessThan(-0.1);
+        // true, and denied: it costs the nominee instead
+        gs = start();
+        answerBrokenPromise(gs, 0, 1, true, "deny");
+        expect(getById(gs, 3).relationships[1]).toBeLessThan(0);
+        expect(getById(gs, 3).relationships[0]).toBe(0);
+        // true, and silent: the house thinks it's fair
+        gs = start();
+        answerBrokenPromise(gs, 0, 1, true, "silent");
+        expect(getById(gs, 3).relationships[0]).toBeGreaterThan(0);
+        // bots who never broke their word almost always deny it
+        rng().seed(3);
+        const denials = Array.from({ length: 200 }, () => botBrokenReply(false)).filter((r) => r === "deny").length;
+        expect(denials).toBeGreaterThan(150);
+        const owned = Array.from({ length: 200 }, () => botBrokenReply(true)).filter((r) => r === "deny").length;
+        expect(owned).toBeLessThan(70);
     });
 
     it("promises in a speech become deals the speaker owes next week", () => {

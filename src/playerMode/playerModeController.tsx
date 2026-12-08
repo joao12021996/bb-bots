@@ -40,7 +40,16 @@ import {
     VisitPitch,
 } from "./social/hohRoom";
 import { botPawnTalk, nominationHit, settlePawnTalk } from "./social/pawnTalk";
-import { evictionSpeech, nominationSpeech, SpeechResult, SpeechToneId, vetoSpeech } from "./social/speeches";
+import {
+    answerBrokenPromise,
+    botBrokenReply,
+    BrokenReply,
+    evictionSpeech,
+    nominationSpeech,
+    SpeechResult,
+    SpeechToneId,
+    vetoSpeech,
+} from "./social/speeches";
 import { SpeechTone } from "./ui/speechPrompt";
 import { MEMORY_DUEL_ID } from "./comps/memoryDuel";
 import { DAY_PART, dayLabel, dayOf, totalWeeks } from "./days";
@@ -636,6 +645,7 @@ export class PlayerModeController extends ControllerHouse {
             return this.goTo(ask.next);
         }
         const one = options.length === 1 ? options[0].name : null;
+        let replyFrom: { target: Houseguest; isTrue: boolean } | null = null;
         const tones: SpeechTone[] = [
             {
                 id: "gracious",
@@ -649,6 +659,14 @@ export class PlayerModeController extends ControllerHouse {
                     ? `Tell ${one} "you're not the target". It softens the blow if they believe you. If they go home, they'll know you lied.`
                     : `Tell a nominee "you're not the target". It softens the blow if they believe you. If they go home, they'll know you lied.`,
                 pick: { text: "Who do you tell they're not the target?", options, max: options.length },
+            },
+            {
+                id: "broken",
+                label: "💔 Broken promise",
+                blurb: one
+                    ? `Tell ${one} they're up because they broke their word to you. If it's true, the house thinks it's fair. If it isn't, it looks like an excuse.`
+                    : "Say a nominee is up because they broke their word to you. If it's true, the house thinks it's fair. If it isn't, it looks like an excuse.",
+                pick: { text: "Who broke their word to you?", options, max: 1 },
             },
             {
                 id: "callout",
@@ -668,14 +686,70 @@ export class PlayerModeController extends ControllerHouse {
                 tones,
                 deliver: (toneId, ids) => {
                     this.reseed("speech");
+                    // who really did break their word to the HoH, or got caught lying to them
+                    const broke = options
+                        .map((o) => o.id)
+                        .filter(
+                            (id) =>
+                                this.ledger.pledges.some((p) => p.status === "broken" && p.fromId === id && p.toId === hoh.id) ||
+                                this.ledger.claims.some((c) => c.caught && c.fromId === id && c.toId === hoh.id)
+                        );
                     const result = this.mutate((gs) =>
-                        nominationSpeech(gs, hoh.id, options.map((o) => o.id), toneId as SpeechToneId, ids, s.humanIds)
+                        nominationSpeech(gs, hoh.id, options.map((o) => o.id), toneId as SpeechToneId, ids, s.humanIds, broke)
                     );
                     this.keepSpeech(hoh, result);
                     s.week.pawnAsk = undefined;
+                    if (toneId === "broken" && ids.length > 0) {
+                        const target = this.player(ids[0]);
+                        const isTrue = broke.includes(target.id);
+                        // a player answers it for themselves, on their own turn (the week moves on once they have)
+                        if (this.isHuman(target)) {
+                            replyFrom = { target, isTrue };
+                            return [...result.lines, `${target.name} gets to answer that.`];
+                        }
+                        result.lines.push(
+                            ...this.mutate((gs) =>
+                                answerBrokenPromise(gs, hoh.id, target.id, isTrue, botBrokenReply(isTrue, this.personalities[target.id]))
+                            )
+                        );
+                    }
                     s.step = ask.next;
                     this.save();
                     return result.lines;
+                },
+                next: () => (replyFrom ? this.brokenPromiseReply(hoh, replyFrom.target, replyFrom.isTrue, ask.next) : this.run()),
+            })
+        );
+    }
+
+    // Told at the nominations they broke their word to the HoH, a player answers: deny it and call the HoH a liar, or
+    // stay silent.
+    protected brokenPromiseReply(hoh: Houseguest, target: Houseguest, isTrue: boolean, nextStep: Step) {
+        const s = this.state;
+        this.openly(target.id, `${target.name} answers ${hoh.name}`, () =>
+            this.show({
+                kind: "speech",
+                actorId: target.id,
+                title: "Your answer",
+                text: `${hoh.name} told the house you're on the block because you broke your word to them. What do you say?`,
+                tones: [
+                    {
+                        id: "deny",
+                        label: "🗣️ Deny it",
+                        blurb: `Call ${hoh.name} a liar in front of everyone. If it isn't true, the house will believe you. If it is, it won't help you.`,
+                    },
+                    {
+                        id: "silent",
+                        label: "🤐 Stay silent",
+                        blurb: "Say nothing. If it's true, the house thinks it's fair. If it isn't, some will take your silence as a yes.",
+                    },
+                ],
+                deliver: (toneId) => {
+                    this.reseed("brokenreply");
+                    const lines = this.mutate((gs) => answerBrokenPromise(gs, hoh.id, target.id, isTrue, toneId as BrokenReply));
+                    s.step = nextStep;
+                    this.save();
+                    return lines;
                 },
                 next: () => this.run(),
             })

@@ -39,6 +39,17 @@ export function KnownProfileCard(props: { controller: PlayerModeController; view
                     {hg.past.comps > 0 ? `, with ${hg.past.comps} comp win${hg.past.comps === 1 ? "" : "s"}` : ""}.
                 </p>
             )}
+            {(() => {
+                const record = controller.powerRecord(otherId, viewerId);
+                return record.length > 0 ? (
+                    <>
+                        <h4>Their record in power</h4>
+                        {record.map((line, i) => (
+                            <p key={i}>{line}</p>
+                        ))}
+                    </>
+                ) : null;
+            })()}
             {self && <p>That's you.</p>}
             {viewerId === undefined && <p>Open this on your own turn to see your notes on {hg.name}.</p>}
             {p && (

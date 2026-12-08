@@ -4,6 +4,8 @@ import { ordinal } from "../../career/career";
 import { loadPref, savePref } from "../../prefs/prefs";
 import { listSaves } from "../save/serialize";
 import { t } from "../../i18n/i18n";
+import { cartoonFor } from "../../cartoon/cartoon";
+import { FaceEditor } from "./faceEditor";
 
 function untilNext(ms: number): string {
     const minutes = Math.ceil(ms / 60000);
@@ -14,9 +16,13 @@ function untilNext(ms: number): string {
 
 // The daily season: today's, to play or to pick back up; or today's result, to share.
 // `onPlay` and `onResume` are wired by the start screen (left out at the end of a season: there's only a result).
-export function DailyCard(props: { onPlay?: (name: string) => void; onResume?: (id: string) => void }): JSX.Element | null {
+export function DailyCard(props: { onPlay?: (name: string, imageURL?: string) => void; onResume?: (id: string) => void }): JSX.Element | null {
     const key = dailyKey();
     const [name, setName] = React.useState(() => loadPref<string>("dailyName", ""));
+    // your avatar: one you made (kept for next time), or the one your name gives you
+    const [face, setFace] = React.useState(() => loadPref<string>("dailyFace", ""));
+    const [editing, setEditing] = React.useState(false);
+    const shownFace = face || cartoonFor(name.trim() || "You");
     const [copied, setCopied] = React.useState(false);
     const [, tick] = React.useState(0);
     React.useEffect(() => {
@@ -90,9 +96,19 @@ export function DailyCard(props: { onPlay?: (name: string) => void; onResume?: (
                                 const clean = name.trim();
                                 if (!clean) return;
                                 savePref("dailyName", clean);
-                                props.onPlay!(clean);
+                                props.onPlay!(clean, face || undefined);
                             }}
                         >
+                            <button
+                                type="button"
+                                className="bbb-daily-face"
+                                title={t("Change your face")}
+                                aria-label={t("Change your face")}
+                                onClick={() => setEditing(!editing)}
+                            >
+                                <img src={shownFace} alt="" />
+                                <span>✏️</span>
+                            </button>
                             <input
                                 className="input"
                                 type="text"
@@ -106,6 +122,21 @@ export function DailyCard(props: { onPlay?: (name: string) => void; onResume?: (
                                 {t("Play today's season")}
                             </button>
                         </form>
+                    )}
+                    {editing && !going && (
+                        <FaceEditor
+                            original={{ name: name.trim() || "You", imageURL: cartoonFor(name.trim() || "You") }}
+                            current={{ name: name.trim() || "You", imageURL: shownFace }}
+                            onSave={(look) => {
+                                setName(look.name);
+                                savePref("dailyName", look.name);
+                                // a photo upload is a blob: link that dies with the page: it isn't kept for next time
+                                if (!look.imageURL.startsWith("blob:")) savePref("dailyFace", look.imageURL);
+                                setFace(look.imageURL);
+                                setEditing(false);
+                            }}
+                            onCancel={() => setEditing(false)}
+                        />
                     )}
                     <small className="bbb-subtle">
                         {streak > 0 && `🔥 ${t("{n} days in a row", { n: streak })} · `}
