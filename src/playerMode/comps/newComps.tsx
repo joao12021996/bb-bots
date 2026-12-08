@@ -337,6 +337,8 @@ export const WhoSaidItComp: CompDefinition = {
     botScore: (p) => Math.min(QUOTES, Math.round(QUOTES * (0.3 + 0.55 * p))) * 100 + p * 60,
     format: (s) => `${Math.floor(s / 100)}/${QUOTES} right`,
     progress: (r, n) => rightSoFar(r, n) * 100,
+    // off for now: it needs reworking. Still registered, so a saved game in the middle of it can finish it.
+    available: () => false,
 };
 
 // ---------------- Buzzer Bash ----------------
