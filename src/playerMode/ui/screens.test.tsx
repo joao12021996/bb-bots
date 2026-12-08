@@ -28,6 +28,7 @@ import { HouseWall } from "./houseWall";
 import { CompResults } from "../comps/compRunner";
 import { FactOrFictionComp } from "../comps/houseComps";
 import { FindTheKeyComp, KNOCKOUT_ROUNDS } from "../comps/memoryComps";
+import { PromiseList } from "./dealsPanel";
 import { seededRand } from "../comps/random";
 import { useQuizClock } from "../comps/compUi";
 
@@ -1440,5 +1441,20 @@ describe("live eviction", () => {
         click(c, "Skip");
         expect(c.textContent).toContain("HG10, you have been evicted from the house.");
         expect(c.textContent).toContain("the results");
+    });
+});
+
+describe("Your word", () => {
+    it("lists comps thrown for you, a vote promised for the veto, and a final-three pact", () => {
+        const cast = [0, 1, 2, 3, 4, 5].map((i): PlayerProfile => ({ name: `HG${i}`, imageURL: "" }));
+        const controller = new PlayerModeController(newPlayerSave(new GameState({ players: cast, jury: 3 }), [0]));
+        controller.state.week.throws = [{ botId: 2, forId: 0, role: "veto" }];
+        controller.state.week.voteFavours = [{ botId: 3, forId: 0, targetId: 4 }];
+        controller.state.pacts = [{ ids: [0, 1, 5], week: 1 }];
+        const c = mount(<PromiseList controller={controller} actorId={0} />);
+        expect(c.textContent).toContain("HG2 → you: throw the veto comp");
+        expect(c.textContent).toContain("HG3 → you: vote out HG4 (for the veto)");
+        expect(c.textContent).toContain("Final-three pact with HG1 and HG5");
+        expect(c.textContent).not.toContain("No promises yet");
     });
 });

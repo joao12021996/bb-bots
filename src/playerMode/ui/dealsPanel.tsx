@@ -20,6 +20,18 @@ export function PromiseList(props: { controller: PlayerModeController; actorId: 
     const favors = (controller.state.pawnFavors || []).filter(
         (f) => (f.hohId === actorId || f.pawnId === actorId) && !controller.player(f.hohId).isEvicted && !controller.player(f.pawnId).isEvicted
     );
+    // this week's other deals: comps thrown for you, a vote promised for the veto, a final-three pact
+    const extras: string[] = [
+        ...(controller.state.week.throws || [])
+            .filter((t) => t.forId === actorId)
+            .map((t) => `⏳ ${name(t.botId)} → you: throw the ${t.role === "hoh" ? "HoH comp" : "veto comp"}`),
+        ...(controller.state.week.voteFavours || [])
+            .filter((f) => f.forId === actorId)
+            .map((f) => `⏳ ${name(f.botId)} → you: vote out ${name(f.targetId)} (for the veto)`),
+        ...controller.pacts
+            .filter((p) => p.ids.includes(actorId) && p.ids.every((id) => !controller.player(id).isEvicted))
+            .map((p) => `🤝 Final-three pact with ${p.ids.filter((id) => id !== actorId).map(name).join(" and ")}`),
+    ];
     const what = (p: Pledge) => {
         if (p.kind === "final2") return "final two together";
         if (p.kind === "vote") return "no vote to evict";
@@ -52,7 +64,10 @@ export function PromiseList(props: { controller: PlayerModeController; actorId: 
                         : `${name(f.hohId)} nominated you after you said no (week ${f.week})`}
                 </p>
             ))}
-            {mine.length === 0 && favors.length === 0 ? (
+            {extras.map((t, i) => (
+                <p key={`extra-${i}`}>{t}</p>
+            ))}
+            {mine.length === 0 && favors.length === 0 && extras.length === 0 ? (
                 <p>No promises yet, either way.</p>
             ) : mine.length === 0 ? null : (
                 mine.map((p) => (
