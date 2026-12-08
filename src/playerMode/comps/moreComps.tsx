@@ -1,7 +1,7 @@
 import React from "react";
 import { BigButton, formatSeconds, pressable, Subtle, Title } from "../ui/common";
 import { BotPlay, CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
-import { hedged, leaderOf, Outcomes, StandingsPlay } from "./standings";
+import { hedged, HumanRounds, leaderOf, Outcomes, StandingsPlay } from "./standings";
 import { AnswerReveal, Reveal, revealRows, sumSoFar, useAnimationFrame } from "./compUi";
 import { chance, clamp, gaussian, Rand, randInt, seededRand, shuffled } from "./random";
 import { hashcode } from "../../utils";
@@ -224,7 +224,7 @@ export function diceMark(usual: number, skill: number, round: number, mine: numb
 }
 
 // All the bots roll together, round by round, each seeing the scores so far.
-function playLuckyDice(ctx: SimContext, bots: BotPlay[], humanIds: number[]): { [id: number]: SimResult } {
+function playLuckyDice(ctx: SimContext, bots: BotPlay[], humans: HumanRounds): { [id: number]: SimResult } {
     const totals: { [id: number]: number } = {};
     const picks: { [id: number]: number[] } = {};
     const dice: { [id: number]: ReturnType<typeof diceRounds> } = {};
@@ -238,7 +238,7 @@ function playLuckyDice(ctx: SimContext, bots: BotPlay[], humanIds: number[]): { 
     for (let round = 0; round < DICE_ROUNDS; round++) {
         const before = { ...totals };
         bots.forEach((b) => {
-            const mark = diceMark(usual[b.id], b.skill, round, before[b.id], leaderOf(round, before, b.id, humanIds.length, DICE_PAR));
+            const mark = diceMark(usual[b.id], b.skill, round, before[b.id], leaderOf(round, before, b.id, humans, DICE_PAR));
             const r = dice[b.id][round];
             const first = r.first[0] + r.first[1];
             const won = first >= mark ? first : r.again[0] + r.again[1];
@@ -254,7 +254,8 @@ function playLuckyDice(ctx: SimContext, bots: BotPlay[], humanIds: number[]): { 
 // One bot on its own (a player's stand-in): everyone else counts as a player, at par.
 function simulateLuckyDice(ctx: SimContext, skill: number, noise: Rand): SimResult {
     const id = ctx.playerId ?? -1;
-    const others = ctx.participants.filter((hg) => hg.id !== id).map((hg) => hg.id);
+    const others: HumanRounds = {};
+    ctx.participants.filter((hg) => hg.id !== id).forEach((hg) => (others[hg.id] = []));
     return playLuckyDice(ctx, [{ id, skill, noise }], others)[id];
 }
 

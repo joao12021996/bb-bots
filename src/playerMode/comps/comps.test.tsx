@@ -250,6 +250,28 @@ describe("fairness: everyone plays the same comp", () => {
         expect(score(1)).toBeGreaterThan(score(0));
     });
 
+    it("the dice comps: bots play alongside the player, a round at a time, and see their real rounds", () => {
+        ["bank-or-bust", "lucky-dice"].forEach((id) => {
+            const comp = ALL_COMPS.find((c) => c.id === id)!;
+            let reacted = 0;
+            for (let seed = 0; seed < 200; seed++) {
+                const ctx = { seed, gameState: game(), history, participants: [] };
+                const play = (mine: number[]) => comp.simulateAll!(ctx, [{ id: 1, skill: 1, noise: seededRand(seed) }], { 2: mine })[1].picks!;
+                const low = [10, 10, 10, 0, 0];
+                const high = [10, 10, 10, 60, 60];
+                const a = play(low);
+                const b = play(high);
+                // a bot's round only depends on the rounds before it: the first four are the same
+                expect(b.slice(0, 4)).toEqual(a.slice(0, 4));
+                // the same rounds always play the same way
+                expect(play(low)).toEqual(a);
+                // and what the player did in the fourth round can change how the bot plays the last
+                if (a[4] !== b[4]) reacted++;
+            }
+            expect(reacted).toBeGreaterThan(0);
+        });
+    });
+
     it("Bank or Bust: playing the standings wins more head-to-heads than always banking at 20", () => {
         const { bankMark, botRound } = require("./luckComps");
         let smart = 0;

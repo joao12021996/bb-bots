@@ -5,10 +5,22 @@
 // A round's outcomes when playing to a given mark: [score, probability] pairs.
 export type Outcomes = [number, number][];
 
-// The leader among everyone else after `round` rounds: other bots' scores so far, and players at par (bots can't
-// see what a player will do). Undefined: nobody else is playing.
-export function leaderOf(round: number, totals: { [id: number]: number }, me: number, humans: number, par: number): number | undefined {
-    const rivals = [...Object.keys(totals).map(Number).filter((id) => id !== me).map((id) => totals[id]), ...(humans > 0 ? [par * round] : [])];
+// What the players have scored each round so far, by player: bots play alongside them, a round at a time, and see
+// these between rounds. A round a player hasn't played yet (or one a bot can't know about) counts as par.
+export type HumanRounds = { [id: number]: (number | string)[] };
+
+// The leader among everyone else after `round` rounds: other bots' scores so far, and the players' (par for a
+// round not known). Undefined: nobody else is playing.
+export function leaderOf(round: number, totals: { [id: number]: number }, me: number, humans: HumanRounds, par: number): number | undefined {
+    const human = (rounds: (number | string)[]) => {
+        let t = 0;
+        for (let k = 0; k < round; k++) t += rounds[k] === undefined ? par : Number(rounds[k]) || 0;
+        return t;
+    };
+    const rivals = [
+        ...Object.keys(totals).map(Number).filter((id) => id !== me).map((id) => totals[id]),
+        ...Object.keys(humans).map(Number).filter((id) => id !== me).map((id) => human(humans[id] || [])),
+    ];
     return rivals.length > 0 ? Math.max(...rivals) : undefined;
 }
 

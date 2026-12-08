@@ -3,6 +3,7 @@ import { GameState, Houseguest } from "../../model";
 import { WeekRecord } from "../history";
 import { Rand } from "./random";
 import { CheatReason } from "../anticheat";
+import { HumanRounds } from "./standings";
 
 // Another competitor's final score: bots' simulated results, plus players who already took their turn.
 // Comps use these to show live standings (who's still on the wall, quiz scoreboards).
@@ -99,9 +100,10 @@ export interface CompDefinition {
     // performance percentile from its Comp score (0 = worst, 1 = best); `noise` is the bot's own seeded randomness.
     // Scores are always "higher is better".
     simulate: (ctx: SimContext, skill: number, noise: Rand) => SimResult;
-    // Comps where bots play the standings (the dice comps): all the bots play together, round by round, each seeing
-    // the others' scores so far. Players count as scoring a par each round (bots can't see what they'll do).
-    simulateAll?: (ctx: SimContext, bots: BotPlay[], humanIds: number[]) => { [id: number]: SimResult };
+    // Comps where bots play the standings (the dice comps): all the bots play alongside the players, round by round,
+    // each seeing everyone's scores so far. `humans`: each player's round scores, as far as they're known (a round
+    // not played yet counts as par). The bots' rounds are worked out again as the players' come in.
+    simulateAll?: (ctx: SimContext, bots: BotPlay[], humans: HumanRounds) => { [id: number]: SimResult };
     // A rough score for a given percentile, without playing; used as a fallback (e.g. time ran out with no score).
     botScore: (percentile: number, ctx: { gameState: GameState; history: WeekRecord[] }) => number;
     format: (score: number) => string;

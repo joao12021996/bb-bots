@@ -61,15 +61,21 @@ export function testSeason(cast: PlayerProfile[], stage: TestStage): { gameState
 const testSkill = (seed: number, id: number) => 0.25 + 0.6 * seededRand(seed * 31 + id)();
 
 // The bots, as they'd play this comp.
-export function testOpponents(comp: CompDefinition, gs: GameState, history: WeekRecord[], participants: Houseguest[], seed: number): Opponent[] {
+// The dice comps: the bots play alongside you, `mine` your rounds so far.
+export function testOpponents(comp: CompDefinition, gs: GameState, history: WeekRecord[], participants: Houseguest[], seed: number, mine: (number | string)[] = []): Opponent[] {
     const ctx = { seed, gameState: gs, history, participants };
-    return participants.slice(1).map((hg) => ({ hg, ...comp.simulate(ctx, testSkill(seed, hg.id), seededRand(seed * 7 + hg.id)) }));
+    const bots = participants.slice(1).map((hg) => ({ id: hg.id, skill: testSkill(seed, hg.id), noise: seededRand(seed * 7 + hg.id) }));
+    if (comp.simulateAll) {
+        const played = comp.simulateAll(ctx, bots, { [participants[0].id]: mine });
+        return participants.slice(1).map((hg) => ({ hg, ...played[hg.id] }));
+    }
+    return participants.slice(1).map((hg, i) => ({ hg, ...comp.simulate(ctx, bots[i].skill, bots[i].noise) }));
 }
 
 // A tie for first, as in a season: Hide the Veto, again and again until someone wins it.
 type Tiebreak = { ids: number[]; round: number; hides?: VetoHide[] };
 
-type Game = { comp: CompDefinition; seed: number; gameState: GameState; history: WeekRecord[]; participants: Houseguest[]; opponents: Opponent[] };
+type Game = { comp: CompDefinition; seed: number; gameState: GameState; history: WeekRecord[]; participants: Houseguest[]; opponents: Opponent[]; rebot?: (mine: (number | string)[]) => Opponent[] };
 
 export function CompTestMode(props: { cast: PlayerProfile[] }) {
     const [stage, setStage] = React.useState<TestStage>("jury");
@@ -90,7 +96,8 @@ export function CompTestMode(props: { cast: PlayerProfile[] }) {
         const participants = nonEvictedHouseguests(gameState).slice(0, bots + 1);
         setResults(null);
         setTiebreak(null);
-        setGame({ comp, seed, gameState, history, participants, opponents: testOpponents(comp, gameState, history, participants, seed) });
+        const rebot = comp.simulateAll ? (mine: (number | string)[]) => testOpponents(comp, gameState, history, participants, seed, mine) : undefined;
+        setGame({ comp, seed, gameState, history, participants, opponents: testOpponents(comp, gameState, history, participants, seed), rebot });
     };
 
     const playSpecial = (id: string) => {
@@ -226,11 +233,13 @@ export function CompTestMode(props: { cast: PlayerProfile[] }) {
                     history={game.history}
                     seed={game.seed}
                     opponents={game.opponents}
+                    rebot={game.rebot}
                     moreToPlay={false}
                     onScore={(score, answers, picks) => {
+                        const bots = game.comp.simulateAll ? testOpponents(game.comp, game.gameState, game.history, game.participants, game.seed, picks || []) : game.opponents;
                         const all = settleResults(game.comp, [
                             { id: game.participants[0].id, score, answers, picks },
-                            ...game.opponents.map((o) => ({ id: o.hg.id, score: o.score, answers: o.answers, picks: o.picks })),
+                            ...bots.map((o) => ({ id: o.hg.id, score: o.score, answers: o.answers, picks: o.picks })),
                         ]);
                         score = all[0].score;
                         setNewBest(recordScore(game.comp.id, score) ? score : null);

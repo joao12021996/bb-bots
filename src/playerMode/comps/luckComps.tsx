@@ -2,7 +2,7 @@ import React from "react";
 import { rng } from "../../utils";
 import { BigButton, Subtle, Title } from "../ui/common";
 import { BotPlay, CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
-import { hedged, leaderOf, Outcomes, StandingsPlay } from "./standings";
+import { hedged, HumanRounds, leaderOf, Outcomes, StandingsPlay } from "./standings";
 import { AnswerReveal, bestOf, Reveal, revealRows, rightSoFar, sumSoFar } from "./compUi";
 import { chance, gaussian, Rand, randInt, seededRand } from "./random";
 
@@ -320,7 +320,7 @@ export function botRound(dice: Rand, at: number): number {
 
 // All the bots play together, round by round, each seeing the scores so far. Everyone rolls the same dice in the
 // same order as the players.
-function playBankOrBust(ctx: SimContext, bots: BotPlay[], humanIds: number[]): { [id: number]: SimResult } {
+function playBankOrBust(ctx: SimContext, bots: BotPlay[], humans: HumanRounds): { [id: number]: SimResult } {
     const totals: { [id: number]: number } = {};
     const picks: { [id: number]: number[] } = {};
     const dice: { [id: number]: Rand } = {};
@@ -334,7 +334,7 @@ function playBankOrBust(ctx: SimContext, bots: BotPlay[], humanIds: number[]): {
     for (let round = 0; round < BANK_ROUNDS; round++) {
         const before = { ...totals };
         bots.forEach((b) => {
-            const at = bankMark(usual[b.id], b.skill, round, before[b.id], leaderOf(round, before, b.id, humanIds.length, BANK_PAR));
+            const at = bankMark(usual[b.id], b.skill, round, before[b.id], leaderOf(round, before, b.id, humans, BANK_PAR));
             const pot = botRound(dice[b.id], at);
             picks[b.id].push(pot);
             totals[b.id] += pot;
@@ -348,7 +348,8 @@ function playBankOrBust(ctx: SimContext, bots: BotPlay[], humanIds: number[]): {
 // One bot on its own (a player's stand-in): everyone else counts as a player, at par.
 function simulateBankOrBust(ctx: SimContext, skill: number, noise: Rand): SimResult {
     const id = ctx.playerId ?? -1;
-    const others = ctx.participants.filter((hg) => hg.id !== id).map((hg) => hg.id);
+    const others: HumanRounds = {};
+    ctx.participants.filter((hg) => hg.id !== id).forEach((hg) => (others[hg.id] = []));
     return playBankOrBust(ctx, [{ id, skill, noise }], others)[id];
 }
 

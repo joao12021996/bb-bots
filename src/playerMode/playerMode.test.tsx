@@ -1359,7 +1359,7 @@ describe("tiebreaker", () => {
     function compWithResults(scores: { [id: number]: number }, humanIds: number[]) {
         const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(8), BigBrotherVanilla), humanIds));
         const ids = Object.keys(scores).map(Number);
-        (controller as any).simulateBots = () => ids.filter((id) => !humanIds.includes(id)).map((id) => ({ id, score: scores[id] }));
+        (controller as any).playBots = () => ids.filter((id) => !humanIds.includes(id)).map((id) => ({ id, score: scores[id] }));
         let prompt: Prompt | null = null;
         controller.prompt$.subscribe((p) => (prompt = p));
         let winner = -1;

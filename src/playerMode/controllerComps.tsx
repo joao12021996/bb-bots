@@ -3,6 +3,8 @@ import { hashcode, rng } from "../utils";
 import { newEpisode } from "../subjects/subjects";
 import { CompDefinition, EnduranceDeals, Opponent } from "./comps/compTypes";
 import { CompRole, THROW_EFFORT, throwChance } from "./comps/throwing";
+import { HumanRounds } from "./comps/standings";
+
 import { KNOCKOUT_ID, KNOCKOUT_RULES } from "./comps/knockout";
 import { botPour, botSwaps, claimLine, Pour, STRIKES_OUT, TAINTED_WINE_ID, TAINTED_WINE_RULES } from "./comps/taintedWine";
 import { Sip } from "./comps/wineSip";
@@ -22,6 +24,9 @@ import { dayPartOf, Step } from "./week";
 
 import { Prompt, actorOf } from "./controllerTypes";
 import { ControllerCore } from "./controllerCore";
+
+// A bot in a comp: how well it'll play, and whether it's throwing the comp.
+type BotEntry = { id: number; skill: number; threw: boolean };
 
 // Running competitions: the bots' side, every format (a comp for everyone, knockouts, Tainted Wine, the Memory
 // Duel), tiebreaks, and collecting everyone's votes.
@@ -169,24 +174,31 @@ export abstract class ControllerComps extends ControllerCore {
     // performing according to their Comp score.
     // Some bots throw the comp: they'd rather not win it (see throwing.ts).
     protected simulateBots(comp: CompDefinition, participants: Houseguest[], seed: number, role: CompRole): CompResult[] {
-        const ctx = { seed, gameState: this.gameState, history: this.compHistory, participants };
-        const bots = participants
+        return this.playBots(comp, participants, seed, this.botPlayers(comp, participants, seed, role));
+    }
+
+    // Who's a bot in this comp, how well each will play, and who's throwing it (decided once per comp).
+    protected botPlayers(comp: CompDefinition, participants: Houseguest[], seed: number, role: CompRole): BotEntry[] {
+        return participants
             .filter((hg) => !this.isHuman(hg))
             .map((hg) => {
                 const info = this.traitsOf(hg.id);
                 const throwing = throwChance(this.gameState, this.book, hg, role, this.state.week, this.throwScore(hg.id)) * (info ? info.throws : 1);
                 const threw = Math.abs(rng().randomFloat()) < throwing;
                 const percentile = Math.max(0, Math.min(1, this.botSkill(hg) + this.compBoost(hg.id, comp, seed)));
-                return { id: hg.id, skill: percentile * (threw ? THROW_EFFORT : 1), threw, noise: seededRand(hashcode(`${seed}:bot:${hg.id}`)) };
+                return { id: hg.id, skill: percentile * (threw ? THROW_EFFORT : 1), threw };
             });
-        // the dice comps: the bots play together, and play the standings
-        const together = comp.simulateAll
-            ? comp.simulateAll(
-                  ctx,
-                  bots,
-                  participants.filter((hg) => this.isHuman(hg)).map((hg) => hg.id)
-              )
-            : undefined;
+    }
+
+    // The bots play the comp. The dice comps: they play together, alongside the players, and play the standings:
+    // `humans` holds the players' round scores as far as they're known (see HumanRounds). Played again as those
+    // come in, always the same way for the same rounds (each bot's randomness starts over every time).
+    protected playBots(comp: CompDefinition, participants: Houseguest[], seed: number, entries: BotEntry[], humans: HumanRounds = {}): CompResult[] {
+        const ctx = { seed, gameState: this.gameState, history: this.compHistory, participants };
+        const bots = entries.map((b) => ({ ...b, noise: seededRand(hashcode(`${seed}:bot:${b.id}`)) }));
+        const known: HumanRounds = {};
+        participants.filter((hg) => this.isHuman(hg)).forEach((hg) => (known[hg.id] = humans[hg.id] || []));
+        const together = comp.simulateAll ? comp.simulateAll(ctx, bots, known) : undefined;
         return bots.map((b) => {
             const result = together ? together[b.id] : comp.simulate({ ...ctx, playerId: b.id }, b.skill, b.noise);
             return { id: b.id, score: result.score, answers: result.answers, picks: result.picks, threw: b.threw };
@@ -241,12 +253,23 @@ export abstract class ControllerComps extends ControllerCore {
         const seed = hashcode(`${this.state.seed}:${this.gameState.phase}:${this.state.step}:${comp.id}`);
         onWinner = this.compStarts(onWinner);
         this.noteStandIns(participants);
-        const bots = this.simulateBots(comp, participants, seed, role);
-        // bots who dropped off the wall for a deal
-        bots.forEach((b) => {
-            const dropped = this.locked<number>(`wallDrop:${seed}:${b.id}`);
-            if (dropped !== undefined) b.score = dropped;
-        });
+        const entries = this.botPlayers(comp, participants, seed, role);
+        // the bots' results, with the players' rounds known so far (the dice comps: bots play alongside them)
+        const playBots = (humans: HumanRounds = {}) => {
+            const results = this.playBots(comp, participants, seed, entries, humans);
+            // bots who dropped off the wall for a deal
+            results.forEach((b) => {
+                const dropped = this.locked<number>(`wallDrop:${seed}:${b.id}`);
+                if (dropped !== undefined) b.score = dropped;
+            });
+            return results;
+        };
+        const roundsOf = (results: CompResult[]): HumanRounds => {
+            const out: HumanRounds = {};
+            results.forEach((r) => (out[r.id] = r.picks || []));
+            return out;
+        };
+        let bots = playBots();
         const humans = this.playingHumans(participants);
         let worstFirst: number[] = [];
         // a player a bot stood in for is marked: they rank under everyone else, and can't win
@@ -286,6 +309,8 @@ export abstract class ControllerComps extends ControllerCore {
         const humanResults: CompResult[] = [];
         const byId = (id: number) => getById(this.gameState, id);
         const showResults = () => {
+            // the dice comps: the bots' rounds, now everyone's are in
+            if (comp.simulateAll) bots = playBots(roundsOf(humanResults));
             // any tie for first goes to a tiebreaker question
             const results = mark([...bots, ...humanResults]);
             rank(results);
@@ -340,6 +365,11 @@ export abstract class ControllerComps extends ControllerCore {
                         playerId: player.id,
                         seed,
                         opponents: blind ? [] : bots.map((r) => ({ hg: byId(r.id), score: r.score, answers: r.answers, picks: r.picks })),
+                        // the dice comps: the bots play alongside, seeing this player's rounds as they come in
+                        rebot:
+                            blind || !comp.simulateAll
+                                ? undefined
+                                : (mine: (number | string)[]) => playBots({ [player.id]: mine }).map((r) => ({ hg: byId(r.id), score: r.score, answers: r.answers, picks: r.picks })),
                         moreToPlay: false,
                         live: sealed ? undefined : { humanIds: humanIds.filter((id) => id !== player.id) },
                         forfeitScore,
@@ -393,12 +423,13 @@ export abstract class ControllerComps extends ControllerCore {
                 return record({ id: player.id, score });
             }
             let lastSaved = 0;
-            const opponents: Opponent[] = (blind ? [] : [...bots, ...humanResults]).map((r) => ({
-                hg: byId(r.id),
-                score: r.score,
-                answers: r.answers,
-                picks: r.picks,
-            }));
+            const asOpponents = (results: CompResult[]): Opponent[] =>
+                results.map((r) => ({ hg: byId(r.id), score: r.score, answers: r.answers, picks: r.picks }));
+            const earlier = roundsOf(humanResults);
+            const opponents: Opponent[] = blind ? [] : asOpponents([...playBots(earlier), ...humanResults]);
+            // the dice comps: the bots play alongside, seeing this player's rounds (and the players' before) as they come in
+            const rebot =
+                blind || !comp.simulateAll ? undefined : (mine: (number | string)[]) => asOpponents([...playBots({ ...earlier, [player.id]: mine }), ...humanResults]);
             // the others can watch if they aren't playing it too (they'd see the answers)
             this.handOff(humans.length > 1, player.id, `${player.name}'s turn in the ${comp.name}`, () =>
                 this.show({
@@ -409,6 +440,7 @@ export abstract class ControllerComps extends ControllerCore {
                     playerId: player.id,
                     seed,
                     opponents,
+                    rebot,
                     moreToPlay: i + 1 < humans.length,
                     ...dealPrompt(deals(player)),
                     onScore: (score, answers, picks) => record({ id: player.id, score, answers, picks }),

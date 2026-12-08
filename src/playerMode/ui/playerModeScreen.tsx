@@ -457,6 +457,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         history={controller.compHistory}
                         seed={prompt.seed}
                         opponents={prompt.opponents}
+                        rebot={prompt.rebot}
                         moreToPlay={prompt.moreToPlay}
                         deals={deals}
                         onScore={prompt.onScore}

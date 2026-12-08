@@ -209,6 +209,8 @@ export type Prompt =
           playerId: number;
           seed: number;
           opponents: Opponent[];
+          // the dice comps: the opponents again, with this player's round scores so far (bots play alongside them)
+          rebot?: (mine: (number | string)[]) => Opponent[];
           moreToPlay: boolean;
           deals?: { offerFrom: number[] }; // endurance HoH comps: deals on the wall, made through onDeal
           // online: the other players in it, whose scores come in live (see liveScores)

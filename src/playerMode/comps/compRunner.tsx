@@ -62,6 +62,9 @@ interface CompPlayProps {
     history: WeekRecord[];
     seed: number; // same seed for every player, so everyone gets the same comp
     opponents: Opponent[];
+    // the dice comps: the opponents again, with this player's round scores so far (the bots play alongside them,
+    // a round at a time, and see how they're doing)
+    rebot?: (mine: (number | string)[]) => Opponent[];
     moreToPlay: boolean; // another player still has to take their turn
     deals?: EnduranceDeals; // endurance HoH comps: deals on the wall
     onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
@@ -158,7 +161,9 @@ export function CompPlay(props: CompPlayProps) {
     // auto-clickers and scripted clicks, while they play
     useClickWatch(phase === "play", props.player.id);
 
-    const { onReport, onStart, onScore, autoSubmit } = props;
+    const { onReport, onStart, onScore, autoSubmit, rebot } = props;
+    // the dice comps: how many of this player's rounds the bots have seen
+    const [rounds, setRounds] = React.useState(0);
     const sofar = () =>
         [
             answers.current.length ? [...answers.current] : undefined,
@@ -168,11 +173,12 @@ export function CompPlay(props: CompPlayProps) {
         (index: number, correct: boolean | undefined, pick?: number | string) => {
             if (correct !== undefined) answers.current[index] = correct;
             if (pick !== undefined) picks.current[index] = pick;
+            if (pick !== undefined && rebot) setRounds(picks.current.length);
             // online: the others see the round come in
             if (onReport && lastReported.current !== null) onReport(lastReported.current, ...sofar());
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [onReport],
+        [onReport, rebot],
     );
     const playStartRef = React.useRef(0);
     playStartRef.current = playStart;
@@ -214,7 +220,11 @@ export function CompPlay(props: CompPlayProps) {
     const staged = isStaged(props.comp);
     const showLive = staged || props.comp.kind === "endurance";
     const liveKey = JSON.stringify((showLive && props.live) || []);
-    const baseOpponents = props.opponents;
+    const baseOpponents = React.useMemo(
+        () => (rebot ? rebot(picks.current.slice(0, rounds)) : props.opponents),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [props.opponents, rebot, rounds],
+    );
     const opponents = React.useMemo(
         () => [...baseOpponents, ...liveOpponents(props.comp, props.participants, JSON.parse(liveKey))],
         // eslint-disable-next-line react-hooks/exhaustive-deps
