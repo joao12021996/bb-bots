@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { act as syncAct } from "react-dom/test-utils";
-import { GameState, nonEvictedHouseguests, PlayerProfile } from "../../model";
+import { GameState, getById, nonEvictedHouseguests, PlayerProfile } from "../../model";
 import { prepareNextWeek } from "../../components/episode/episodeFactory";
 import { BigBrotherVanilla } from "../../components/episode/bigBrotherEpisode";
 import { ALL_COMPS } from ".";
@@ -1023,5 +1023,45 @@ describe("comps played by colour", () => {
         // with no Have-Not in it, they can come up
         const used = WEEKLY_COMPS.filter((c: any) => !c.needsColour).map((c: any) => c.id);
         expect(pickWeeklyComp(gs, history, used).needsColour).toBe(true);
+    });
+});
+
+describe("Veto draw cartoon", () => {
+    it("shows each slip come out, then whoever's already playing pick who plays, slowly", async () => {
+        const { VetoDrawShow } = require("./vetoDraw");
+        const gs = game();
+        const [hoh, a, b, c] = nonEvictedHouseguests(gs);
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        jest.useFakeTimers();
+        let played = false;
+        try {
+            await act(async () => {
+                ReactDOM.render(
+                    <VetoDrawShow
+                        draw={{ hohId: hoh.id, newIds: [b.id, c.id], events: [{ drawnId: b.id }, { drawnId: a.id, chooserId: a.id, pickedId: c.id }] }}
+                        player={(id: number) => getById(gs, id)}
+                        onPlayed={() => (played = true)}
+                    />,
+                    container
+                );
+            });
+            expect(container.textContent).toContain(`${hoh.name} draws 2 names (1 of 2)`);
+            expect(container.textContent).toContain(b.name);
+            await act(async () => void jest.advanceTimersByTime(2500));
+            expect(container.textContent).toContain("(1 of 2)"); // still the first slip: it's slower now
+            await act(async () => void jest.advanceTimersByTime(1200));
+            expect(container.textContent).toContain("(2 of 2)");
+            expect(container.textContent).toContain(a.name);
+            await act(async () => void jest.advanceTimersByTime(3600));
+            expect(container.textContent).toContain(`Houseguest's choice: ${a.name} picks ${c.name}`);
+            expect(played).toBe(false);
+            await act(async () => void jest.advanceTimersByTime(3800));
+            expect(played).toBe(true);
+            act(() => void ReactDOM.unmountComponentAtNode(container));
+        } finally {
+            jest.useRealTimers();
+            container.remove();
+        }
     });
 });

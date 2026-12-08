@@ -82,38 +82,91 @@ export function drawLine(e: DrawEvent, hohId: number, name: (id: number) => stri
     return e.pickedId === undefined ? `🎲 ${why}. ${drawn} picks who plays.` : `🎲 ${why}. ${drawn} picked ${name(e.pickedId)}.`;
 }
 
-// how long one slip takes to come out of the box (see .bbb-draw-* in player-mode.css)
-const SLIP_MS = 2400;
+// how long one slip takes to come out of the box, and one houseguest's choice to be made (see .bbb-draw-* in
+// player-mode.css)
+const SLIP_MS = 3600;
+const PICK_MS = 3600;
+
+// What the cartoon shows, one after another: a slip coming out of the box, or someone picking who plays.
+type Beat = { slip: number } | { chooserId: number; pickedId: number };
+
+function beatsOf(events: DrawEvent[]): Beat[] {
+    const beats: Beat[] = [];
+    events.forEach((e) => {
+        if (e.drawnId !== undefined) beats.push({ slip: e.drawnId });
+        if (e.chooserId !== undefined && e.pickedId !== undefined) beats.push({ chooserId: e.chooserId, pickedId: e.pickedId });
+    });
+    return beats;
+}
+
+// A houseguest, as a cartoon (or their photo, in a circle).
+function Figure(props: { hg: Houseguest; className: string }) {
+    const look = lookFromURL(props.hg.imageURL);
+    return (
+        <div className={`${props.className}${look ? "" : " is-photo"}`}>
+            <img src={look ? cartoonURL(look, { bare: true }) : props.hg.imageURL} alt={props.hg.name} />
+        </div>
+    );
+}
 
 function reducedMotion(): boolean {
     return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-// The HoH at the box, pulling out one slip after another. onPlayed: once the last slip is out.
+// The HoH at the box, pulling out one slip after another; a name that's already playing picks who plays next, and
+// the cartoon shows them pick. onPlayed: once it's all been shown.
 export function VetoDrawShow(props: { draw: VetoDraw; player: (id: number) => Houseguest; onPlayed?: () => void }) {
     const { draw, player, onPlayed } = props;
-    const slips = draw.events.filter((e) => e.drawnId !== undefined).map((e) => e.drawnId!);
+    const beats = beatsOf(draw.events);
+    const slips = beats.filter((b): b is { slip: number } => "slip" in b);
     const [shown, setShown] = React.useState(0);
     const hoh = player(draw.hohId);
     const look = lookFromURL(hoh.imageURL);
     React.useEffect(() => {
         setShown(0);
-        if (slips.length === 0) {
+        if (beats.length === 0) {
             if (onPlayed) onPlayed();
             return;
         }
-        const step = reducedMotion() ? 50 : SLIP_MS;
-        const timers = slips.map((_, i) => setTimeout(() => setShown(i + 1), step * (i + 1)));
-        const done = setTimeout(() => onPlayed && onPlayed(), step * slips.length + 100);
+        const fast = reducedMotion();
+        let at = 0;
+        const timers = beats.map((b, i) => {
+            at += fast ? 50 : "slip" in b ? SLIP_MS : PICK_MS;
+            return setTimeout(() => setShown(i + 1), at);
+        });
+        const done = setTimeout(() => onPlayed && onPlayed(), at + 100);
         return () => {
             timers.forEach(clearTimeout);
             clearTimeout(done);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [draw]);
-    if (slips.length === 0) return null;
-    const current = Math.min(shown, slips.length - 1);
-    const slip = player(slips[current]);
+    if (beats.length === 0) return null;
+    const current = Math.min(shown, beats.length - 1);
+    const beat = beats[current];
+    if (!("slip" in beat)) {
+        const chooser = player(beat.chooserId);
+        const picked = player(beat.pickedId);
+        return (
+            <div className="bbb-draw">
+                <div className="bbb-draw-stage" key={`p${current}`}>
+                    <Figure hg={chooser} className="bbb-draw-chooser" />
+                    <div className="bbb-draw-point" aria-hidden="true">
+                        👉
+                    </div>
+                    <div className="bbb-draw-picked">
+                        <img src={picked.imageURL} alt="" />
+                        <span>{picked.name}</span>
+                    </div>
+                </div>
+                <div className="bbb-draw-caption">
+                    🎲 Houseguest's choice: {chooser.name} picks {picked.name}
+                </div>
+            </div>
+        );
+    }
+    const slipNo = slips.indexOf(beat) + 1;
+    const slip = player(beat.slip);
     return (
         <div className="bbb-draw">
             <div className="bbb-draw-stage">
@@ -130,7 +183,7 @@ export function VetoDrawShow(props: { draw: VetoDraw; player: (id: number) => Ho
                 </div>
             </div>
             <div className="bbb-draw-caption">
-                {hoh.name} draws {slips.length === 1 ? "a name" : `${slips.length} names`} {slips.length > 1 && `(${Math.min(shown + 1, slips.length)} of ${slips.length})`}
+                {hoh.name} draws {slips.length === 1 ? "a name" : `${slips.length} names`} {slips.length > 1 && `(${slipNo} of ${slips.length})`}
             </div>
         </div>
     );
