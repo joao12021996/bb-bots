@@ -11,6 +11,7 @@ import { DividerBox } from "../../layout/box";
 import { NomineeVote, NormalVote, HoHVote, SaveVote, VoteType } from "../../../model/logging/voteType";
 import { evictHouseguest } from "../utilities/evictHouseguest";
 import { listNames, listVotes } from "../../../utils/listStrings";
+import { EvictionReveal, suspense, tieLines, verdictLines } from "./evictionReveal";
 
 function getHighestIndicies(numbers: number[]): number[] {
     const highest = Math.max(...numbers);
@@ -41,6 +42,7 @@ interface EvictionSceneOptions {
     voteAdjustments?: { [nomineeId: number]: number }; // player mode: extra votes (+) and nullified votes (-)
     adjustmentNotes?: string[]; // player mode: announced with the result ("An extra vote was cast.")
     secretTieBreaker?: boolean; // player mode: the tie breaker's identity is a secret
+    hostReveal?: boolean; // player mode: the host reads the result out first, with a pause before the name
 }
 
 function forcedLogic(nominees: Houseguest[], nomineeId: number): NumberWithLogic {
@@ -182,10 +184,35 @@ export function generateEvictionScene(
     const displayHoH: ProfileHouseguest = { ...tieBreakerHg! };
     displayHoH.tooltip = tieBreaker.reason;
     const margin = doubleEviction ? { marginTop: 200 } : {};
+    const secretSoleVote = `As the ${compWinner}, whose identity is still a secret, you must cast the sole vote to ${options.votingTo.toLowerCase()}.`;
+    const reveal =
+        options.hostReveal && options.votingTo === "Evict" && evictees.length === 1
+            ? tieVote
+                ? tieLines(
+                      options.secretTieBreaker ? secretSoleVote : soleVoteText,
+                      `"I vote to evict ${evictees[0].name}."`,
+                      evictees[0].name,
+                      suspense()
+                  )
+                : verdictLines(voteCountText, evictees[0].name, suspense())
+            : null;
+    // Continue is there all along (the result can be skipped past, like any scene)
+    const wrap = (el: JSX.Element) =>
+        reveal ? (
+            <div>
+                <EvictionReveal lines={reveal}>{el}</EvictionReveal>
+                <NextEpisodeButton />
+            </div>
+        ) : (
+            <div>
+                {el}
+                <NextEpisodeButton />
+            </div>
+        );
     const scene = new Scene({
         title: "Live Eviction",
         gameState: initialGameState,
-        content: (
+        content: wrap(
             <div style={margin}>
                 {!zeroZeroTie && <CenteredBold>{voteCountText}</CenteredBold>}
                 {!zeroZeroTie && (
@@ -208,9 +235,7 @@ export function generateEvictionScene(
                     <div>
                         {!zeroZeroTie && <CenteredBold> We have a tie.</CenteredBold>}
                         <Centered>
-                            {options.secretTieBreaker
-                                ? `As the ${compWinner}, whose identity is still a secret, you must cast the sole vote to ${options.votingTo.toLowerCase()}.`
-                                : soleVoteText}
+                            {options.secretTieBreaker ? secretSoleVote : soleVoteText}
                         </Centered>
                         {!options.secretTieBreaker && <Portraits houseguests={[displayHoH]} centered={true} />}
                         <CenteredBold>
@@ -235,7 +260,6 @@ export function generateEvictionScene(
                 <CenteredBold>{`${options.votingTo === "Save" ? "That means " : ""}${listNames(
                     evictees.map((hg) => hg.name)
                 )}... you have been evicted from the house.`}</CenteredBold>
-                <NextEpisodeButton />
             </div>
         ),
     });

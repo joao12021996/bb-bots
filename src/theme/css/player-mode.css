@@ -1403,3 +1403,56 @@
         animation-delay: 0s !important;
     }
 }
+
+/* Live eviction: the host reads the result, one line at a time (see evictionReveal.tsx) */
+.bbb-evict-host {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    max-width: 560px;
+    margin: 0 auto 18px;
+}
+.bbb-evict-mic {
+    font-size: 2.6rem;
+    width: 64px;
+    height: 64px;
+    flex: none;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(160deg, var(--bbb-accent), #4c1d95);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.bbb-evict-bubbles {
+    flex: 1;
+    text-align: left;
+}
+.bbb-evict-line {
+    background: rgba(var(--bbb-ink), 0.06);
+    border-radius: 14px 14px 14px 4px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    animation: bbb-evict-in 0.35s ease-out both;
+}
+.bbb-evict-line.is-big {
+    font-weight: 800;
+    font-size: 1.25rem;
+    background: rgba(239, 68, 68, 0.15);
+}
+.bbb-evict-skip {
+    display: block;
+    margin: 0 auto;
+    background: none;
+    border: none;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+}
+@keyframes bbb-evict-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bbb-evict-line { animation: none; }
+}

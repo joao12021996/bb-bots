@@ -1408,3 +1408,29 @@ describe("the veto ceremony screen", () => {
         expect(got).toEqual([]);
     });
 });
+
+describe("live eviction", () => {
+    it("the host reads it out: the votes, a pause, then the name; a tie goes to the HoH's sole vote first", () => {
+        const { EvictionReveal, suspense, tieLines, verdictLines } = require("../../components/episode/scenes/evictionReveal");
+        for (let i = 0; i < 50; i++) {
+            const p = suspense();
+            expect(p).toBeGreaterThanOrEqual(500);
+            expect(p).toBeLessThanOrEqual(3000);
+        }
+        const lines = verdictLines("By a vote of 5 to 2...", "HG10", 1500);
+        expect(lines.map((l: any) => l.text)).toEqual(["The votes are in.", "By a vote of 5 to 2...", "HG10, you have been evicted from the house."]);
+        expect(lines[1].wait).toBe(1500);
+        const tie = tieLines("HG3, as current Head of Household, you must cast the sole vote to evict.", '"I vote to evict HG10."', "HG10", 900);
+        expect(tie.map((l: any) => l.text)).toContain("…and we have a tie.");
+        const c = mount(
+            <EvictionReveal lines={lines}>
+                <p>the results</p>
+            </EvictionReveal>
+        );
+        expect(c.textContent).toContain("The votes are in.");
+        expect(c.textContent).not.toContain("the results");
+        click(c, "Skip");
+        expect(c.textContent).toContain("HG10, you have been evicted from the house.");
+        expect(c.textContent).toContain("the results");
+    });
+});

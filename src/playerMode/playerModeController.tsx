@@ -1342,6 +1342,7 @@ export class PlayerModeController extends ControllerHouse {
                 voteAdjustments: adjust,
                 adjustmentNotes: adjustNotes,
                 secretTieBreaker: !usurper && !!s.week.secretHoh,
+                hostReveal: true,
                 tieBreaker: usurper ? { hg: usurper, text: `the one who used the ${POWERS.overthrow.name}`, voteType: (id) => new HoHVote(id) } : undefined,
             });
             const ctx = { ...this.reasonContext, gs: gsAtStart };
