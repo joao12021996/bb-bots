@@ -57,8 +57,9 @@ import { MEMORY_DUEL_ID } from "./comps/memoryDuel";
 import { DAY_PART, dayLabel, dayOf, totalWeeks } from "./days";
 import { ALL_POWERS, botExtraVote, botNullify, PowerId, POWERS, schedulePowers, surprisePowers } from "./social/powers";
 import { recordDaily } from "../career/daily";
-import { SharedSeason } from "../career/seasonShare";
+import { SeasonStoryData, SharedSeason } from "../career/seasonShare";
 import { ShareSeasonLink } from "../career/seasonShareButton";
+import { CreateStoryButton } from "../career/seasonStoryView";
 import { DailyCard } from "./ui/dailyCard";
 import { evictionIntro, finaleIntro } from "./social/narration";
 import { montageLines } from "./social/montage";
@@ -2239,6 +2240,53 @@ export class PlayerModeController extends ControllerHouse {
             jury: Object.keys(finalVotes).map((j) => [Number(j), finalVotes[Number(j)]] as [number, number]),
             players: [...s.humanIds],
             difficulty: difficultyLabel(this.difficulty),
+            story: this.storyData(),
+        };
+    }
+
+    // What the season's story tells beyond the results: the comps, the first nominations, the diary room.
+    protected storyData(): SeasonStoryData {
+        const s = this.state;
+        const comps = (s.compLog || []).map((c) => {
+            let def: { name: string; emoji: string; format: (n: number) => string } | null = null;
+            try {
+                def = compById(c.comp);
+            } catch (e) {
+                // a comp that's since been retired: no name to give it
+            }
+            const shown = (id: number) => {
+                const score = c.scores[id];
+                // placeholder scores (a comp's way of marking a sit-out or a sure win) aren't scores to show
+                if (score === undefined || !def || !Number.isFinite(score) || Math.abs(score) >= 1e8) return "";
+                try {
+                    return def.format(score);
+                } catch (e) {
+                    return "";
+                }
+            };
+            return { week: c.week, title: c.title, name: def ? def.name : "", emoji: def ? def.emoji : "", order: c.order, scores: c.order.slice(0, 3).map(shown) };
+        });
+        // the diary: the players, the HoH and whoever left, a few a week, each kept short
+        const short = (text: string) => {
+            if (text.length <= 280) return text;
+            const cut = text.slice(0, 280);
+            const end = cut.lastIndexOf(". ");
+            return end > 120 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "") + "…";
+        };
+        const diary = this.diaryOf()
+            .filter((e) => {
+                const rec = s.history.find((w) => w.week === e.week);
+                return s.humanIds.includes(e.id) || !rec || rec.hohId === e.id || rec.evictedIds.includes(e.id);
+            })
+            .filter((e, i, all) => all.slice(0, i).filter((x) => x.week === e.week).length < 4)
+            .map((e) => ({ week: e.week, id: e.id, text: short(e.lines.join(" ")) }));
+        const bb = this.battleBackSlot;
+        return {
+            weekNos: s.history.map((w) => w.week),
+            firstNoms: s.history.map((w) => w.firstNomineeIds || w.nomineeIds),
+            comps,
+            diary,
+            battleBack: bb && bb.used && bb.holderId !== undefined ? { id: bb.holderId, week: bb.week } : undefined,
         };
     }
 
@@ -2372,6 +2420,9 @@ export class PlayerModeController extends ControllerHouse {
                 <div>
                     {dailyCard && <DailyCard />}
                     {!this.watching && <ShareSeasonLink season={shared} />}
+                    <p style={{ textAlign: "center", margin: "10px 0" }}>
+                        <CreateStoryButton season={shared} />
+                    </p>
                     {cards.length > 0 && (
                         <div className="bbb-season-cards">
                             {cards.map((c) => (

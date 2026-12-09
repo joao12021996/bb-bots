@@ -259,6 +259,17 @@ export abstract class ControllerComps extends ControllerCore {
     }
 
     // Runs a competition: every player in it takes a turn (same seed), then everyone sees the results.
+    // Kept for the season's story: the placings (the winner first, even after a tiebreaker) and the scores.
+    protected logComp(title: string, comp: CompDefinition, winnerId: number, worstFirst: number[], results: CompResult[]) {
+        const s = this.state;
+        const week = this.gameState.phase;
+        const log = (s.compLog = s.compLog || []);
+        if (log.some((c) => c.week === week && c.title === title && c.comp === comp.id)) return; // a reload replays the finish
+        const scores: { [id: number]: number } = {};
+        results.forEach((r) => (scores[r.id] = r.score));
+        log.push({ week, title, comp: comp.id, order: [winnerId, ...[...worstFirst].reverse().filter((id) => id !== winnerId)], scores });
+    }
+
     protected runComp(
         title: string,
         comp: CompDefinition,
@@ -288,18 +299,22 @@ export abstract class ControllerComps extends ControllerCore {
         let bots = playBots();
         const humans = this.playingHumans(participants);
         let worstFirst: number[] = [];
+        let lastResults: CompResult[] = [];
         // a player a bot stood in for is marked: they rank under everyone else, and can't win
         const mark = (results: CompResult[]) =>
             settleResults(comp, results).map((r) => {
                 const { away, ...rest } = r;
                 return this.stoodIn(r.id) ? { ...rest, away: true } : rest;
             });
-        const rank = (results: CompResult[]) =>
-            (worstFirst = [...results]
+        const rank = (results: CompResult[]) => {
+            lastResults = results;
+            worstFirst = [...results]
                 .sort((a, b) => (b.away ? 1 : 0) - (a.away ? 1 : 0) || a.score - b.score || a.id - b.id)
-                .map((r) => r.id));
+                .map((r) => r.id);
+        };
         const done = (winnerId: number) => {
             this.noteComp(comp);
+            this.logComp(title, comp, winnerId, worstFirst, lastResults);
             onWinner(winnerId, worstFirst.filter((id) => id !== winnerId));
         };
         if (humans.length === 0) {

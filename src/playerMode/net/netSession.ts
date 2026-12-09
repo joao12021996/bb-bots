@@ -215,8 +215,12 @@ function fnv1a(text: string): string {
     return (h >>> 0).toString(36) + ":" + text.length.toString(36);
 }
 
+// The comp log (for the season's story) is left out: it keeps every score, and a player who comes back mid-comp
+// can see a stand-in's score their device worked out on its own. It decides nothing, so it's no reason to resync.
 export function stateHash(state: PlayerSave): string {
-    return fnv1a(canonical(JSON.parse(serialize(state))));
+    const data = JSON.parse(serialize(state));
+    delete data.compLog;
+    return fnv1a(canonical(data));
 }
 
 // Inputs are copied as they'd arrive over the wire (undefined survives), and the sender uses the copy too,

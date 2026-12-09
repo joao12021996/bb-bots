@@ -218,7 +218,7 @@ describe("a finished season, as a link to watch", () => {
         expect(back.placements).toEqual(shared.placements);
         // by the finale, only the two finalists are still in the house
         expect(houseAt(back, back.weeks.length).out.size).toBe(8);
-        // it fits in a link
-        expect(encodeSeason(shared).length).toBeLessThan(6000);
+        // it fits in a link (the season's story included: comps, first nominations, a few diary lines a week)
+        expect(encodeSeason(shared).length).toBeLessThan(16000);
     });
 });

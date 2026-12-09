@@ -10,6 +10,9 @@ import { cartoonFor, cartoonURL, decodeLook, encodeLook, lookFromURL } from "../
 const PREFIX = "S1";
 const MAX_CAST = 40;
 const MAX_WEEKS = 60;
+const MAX_COMPS = 200;
+const MAX_DIARY = 400;
+const MAX_TEXT = 400;
 
 export interface SharedWeek {
     hoh?: number;
@@ -18,6 +21,25 @@ export interface SharedWeek {
     breaker?: number; // won the Block Breaker
     evicted: number[];
     votes: number[]; // votes to evict each nominee, in `noms` order (empty: not known)
+}
+
+// What a season's story needs beyond the bare results: the comps (top three's scores, everyone's placing), what
+// went up at the nomination ceremony, the diary room, and a Battle Back. Optional: older links have none.
+export interface StoryComp {
+    week: number;
+    title: string; // e.g. "Power of Veto Competition"
+    name: string; // the comp itself, e.g. "Guess the Number"
+    emoji: string;
+    order: number[]; // placings, winner first
+    scores: string[]; // shown scores of the first few in `order`
+}
+
+export interface SeasonStoryData {
+    weekNos: number[]; // the week number of each of `weeks`
+    firstNoms: number[][]; // by week, as `weeks`: who was named at the nomination ceremony
+    comps: StoryComp[];
+    diary: { week: number; id: number; text: string }[];
+    battleBack?: { id: number; week: number };
 }
 
 export interface SharedSeason {
@@ -29,6 +51,7 @@ export interface SharedSeason {
     jury: [number, number][]; // [juror, the finalist they voted for]
     players: number[]; // the houseguests who were people, not bots
     difficulty?: string;
+    story?: SeasonStoryData;
 }
 
 function toBase64Url(text: string): string {
@@ -57,6 +80,17 @@ export function encodeSeason(season: SharedSeason): string {
         j: season.jury,
         h: season.players,
         d: season.difficulty || "",
+        ...(season.story
+            ? {
+                  s: {
+                      n: season.story.weekNos.slice(0, MAX_WEEKS),
+                      f: season.story.firstNoms.slice(0, MAX_WEEKS),
+                      c: season.story.comps.slice(0, MAX_COMPS).map((c) => [c.week, c.title, c.name, c.emoji, c.order, c.scores]),
+                      d: season.story.diary.slice(0, MAX_DIARY).map((d) => [d.week, d.id, d.text.slice(0, MAX_TEXT)]),
+                      b: season.story.battleBack ? [season.story.battleBack.id, season.story.battleBack.week] : 0,
+                  },
+              }
+            : {}),
     };
     return PREFIX + toBase64Url(JSON.stringify(data));
 }
@@ -97,15 +131,54 @@ export function decodeSeason(input: string): SharedSeason | null {
                 .filter((pair: any) => pair[0] !== undefined && pair[1] !== undefined) as [number, number][],
             players: ids(data.h),
             difficulty: typeof data.d === "string" && data.d ? data.d.slice(0, 20) : undefined,
+            story: readStory(data.s, id, ids),
         };
     } catch (e) {
         return null;
     }
 }
 
+// A link's story, checked: whatever's in a link is only text and numbers, and only the houseguests in it.
+function readStory(s: any, id: (x: any) => number | undefined, ids: (list: any) => number[]): SeasonStoryData | undefined {
+    if (!s || typeof s !== "object") return undefined;
+    const text = (x: any, max: number) => (typeof x === "string" ? x.slice(0, max) : "");
+    const num = (x: any) => (typeof x === "number" && Number.isFinite(x) ? Math.round(x) : 0);
+    const b = Array.isArray(s.b) ? s.b : null;
+    const bbId = b ? id(b[0]) : undefined;
+    return {
+        weekNos: Array.isArray(s.n) ? s.n.slice(0, MAX_WEEKS).map(num) : [],
+        firstNoms: Array.isArray(s.f) ? s.f.slice(0, MAX_WEEKS).map(ids) : [],
+        comps: (Array.isArray(s.c) ? s.c.slice(0, MAX_COMPS) : [])
+            .filter((c: any) => Array.isArray(c))
+            .map((c: any) => ({
+                week: num(c[0]),
+                title: text(c[1], 60),
+                name: text(c[2], 60),
+                emoji: text(c[3], 8),
+                order: ids(c[4]),
+                scores: Array.isArray(c[5]) ? c[5].slice(0, 5).map((x: any) => text(x, 40)) : [],
+            }))
+            .filter((c: StoryComp) => c.order.length > 0),
+        diary: (Array.isArray(s.d) ? s.d.slice(0, MAX_DIARY) : [])
+            .filter((d: any) => Array.isArray(d) && id(d[1]) !== undefined)
+            .map((d: any) => ({ week: num(d[0]), id: id(d[1])!, text: text(d[2], MAX_TEXT) }))
+            .filter((d: { text: string }) => d.text.length > 0),
+        battleBack: bbId !== undefined && b ? { id: bbId, week: num(b[1]) } : undefined,
+    };
+}
+
 export function seasonLink(code: string): string {
     const { origin, pathname } = window.location;
     return `${origin}${pathname}?season=${code}`;
+}
+
+// A `?season=CODE&story=1` link opens straight into the season's story.
+export function storyFromUrl(): boolean {
+    try {
+        return new URLSearchParams(window.location.search).get("story") === "1";
+    } catch (e) {
+        return false;
+    }
 }
 
 // A `?season=CODE` link: the season in it.

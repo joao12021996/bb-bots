@@ -194,6 +194,8 @@ export interface PlayerSave {
     compAt?: string;
     // the diary room: what houseguests said about each week, revealed when the season ends
     diary?: DiaryEntry[];
+    // every comp played, for the season's story: who placed where (best first) and their scores
+    compLog?: { week: number; title: string; comp: string; order: number[]; scores: { [id: number]: number } }[];
     // players' conversations with bots, in their own words (see talkToBot): per player, per houseguest
     talks?: { [viewerId: number]: { [botId: number]: BotTalk } };
 }

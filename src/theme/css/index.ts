@@ -8,6 +8,7 @@ import "./online.css";
 import "./comps.css";
 import "./screens.css";
 import "./career.css";
+import "./story.css";
 import "./setup.css";
 import "./polish.css";
 import "./light.css";

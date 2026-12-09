@@ -1,12 +1,13 @@
 import React from "react";
 import { houseAt, SharedSeason } from "./seasonShare";
 import { ordinal } from "./career";
+import { CreateStoryButton } from "./seasonStoryView";
 import { HasText } from "../components/layout/text";
 import { HOH, LAST_CHANCE, VETO } from "../playerMode/terms";
 
 // A shared season, played back: the house, then one week at a time (who won what, who went up, how the vote
 // went, who left), then the finale and the jury's vote. Opened from a `?season=` link.
-export function SeasonReplay(props: { season: SharedSeason; onDone?: () => void }): JSX.Element {
+export function SeasonReplay(props: { season: SharedSeason; onDone?: () => void; story?: boolean }): JSX.Element {
     const { season } = props;
     const last = season.weeks.length; // the finale's step
     const [step, setStep] = React.useState(-1); // -1: the cast, before anything happens
@@ -143,6 +144,9 @@ export function SeasonReplay(props: { season: SharedSeason; onDone?: () => void 
                         {step < 0 ? "Before week 1" : finale ? "The end" : `Week ${step + 1} of ${last}`}
                     </small>
                 </div>
+                <p style={{ textAlign: "center" }}>
+                    <CreateStoryButton season={season} label="📖 Read the story" startOpen={props.story} />
+                </p>
                 {props.onDone && (
                     <p style={{ textAlign: "center" }}>
                         <button type="button" className="button is-success" onClick={props.onDone}>
