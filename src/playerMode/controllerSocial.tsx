@@ -37,6 +37,7 @@ import { Deal } from "./social/hohRoom";
 import { listNames } from "../utils/listStrings";
 import { weekStartDay } from "./days";
 import { HOLDABLE, POWERS } from "./social/powers";
+import { asksInterests, claimsInterest, Interests, interestLine } from "./social/interests";
 import { makeYourCase, offerFinal3, Pact } from "./social/endgame";
 import { previouslyOn } from "./social/narration";
 import { HOH, VETO } from "./terms";
@@ -414,6 +415,11 @@ export abstract class ControllerSocial extends ControllerComps {
             this.save();
         }
     }
+
+    // likes and dislikes (see ControllerHouse)
+    public abstract interestsOf(id: number): Interests;
+    public abstract knownInterestsOf(playerId: number, aboutId: number): Interests;
+    public abstract learnInterest(playerId: number, aboutId: number, interestId: string): void;
 
     // Somebody got a secret power and nobody's said who: now and then a bot comes to ask a player if it's them.
     protected powerAsks(playerId: number): Approach[] {
@@ -1534,6 +1540,46 @@ export abstract class ControllerSocial extends ControllerComps {
         const info = this.traitsOf(botId);
         // allies are straighter with you
         const lies = (info ? info.lies : 1) * (this.allyIds(botId).includes(actor.id) ? 0.4 : 1);
+
+        // what they're into, and what you say you're into
+        const askedInterests = action ? null : asksInterests(clean);
+        const claimed = action || askedInterests ? null : claimsInterest(clean);
+        if (askedInterests) {
+            const theirs = this.interestsOf(botId);
+            const known = this.knownInterestsOf(actor.id, botId);
+            const pool = askedInterests === "like" ? theirs.likes : theirs.dislikes;
+            const fresh = pool.filter((id) => !known.likes.includes(id) && !known.dislikes.includes(id));
+            // friends open up; someone who can't stand you gives you less
+            const open = real > -0.3 || rand() < 0.4;
+            const id = open ? (fresh.length > 0 ? fresh : pool)[Math.floor(rand() * Math.max(1, (fresh.length > 0 ? fresh : pool).length))] : undefined;
+            if (!id) botSays(line("dodge"));
+            else {
+                botSays(`${interestLine(askedInterests === "like" ? "love" : "hate", id, lineKey)} You?`);
+                this.learnInterest(actor.id, botId, id);
+            }
+            this.noteRead(actor.id, botId);
+            return finish();
+        }
+        if (claimed) {
+            const theirs = this.interestsOf(botId);
+            const fb = theirs.likes.includes(claimed.id) ? 1 : theirs.dislikes.includes(claimed.id) ? -1 : 0;
+            const mine = this.interestsOf(actor.id);
+            const truth = mine.likes.includes(claimed.id) ? 1 : mine.dislikes.includes(claimed.id) ? -1 : 0;
+            const week = gs.phase;
+            const claims = (s.interestClaims = s.interestClaims || []);
+            // bonding over it works once a topic a week; saying it again is just talk
+            const again = claims.some((c) => c.playerId === actor.id && c.botId === botId && c.id === claimed.id && c.week === week);
+            if (!claims.some((c) => c.playerId === actor.id && c.botId === botId && c.id === claimed.id && c.feel === claimed.feel))
+                claims.push({ playerId: actor.id, botId, id: claimed.id, feel: claimed.feel, week, lie: claimed.feel !== truth });
+            else claims.filter((c) => c.playerId === actor.id && c.botId === botId && c.id === claimed.id).forEach((c) => (c.week = week));
+            if (fb === claimed.feel) botSays(interestLine(fb > 0 ? "shared" : "sharedHate", claimed.id, lineKey));
+            else if (fb === -claimed.feel) botSays(interestLine(fb > 0 ? "clashLove" : "clashHate", claimed.id, lineKey));
+            else botSays(line("small"));
+            if (fb !== 0) this.learnInterest(actor.id, botId, claimed.id);
+            if (!again) this.mutate((m) => shiftRelationship(m, actor.id, botId, fb === claimed.feel ? 0.04 : fb === -claimed.feel ? -0.02 : 0.005));
+            this.noteRead(actor.id, botId);
+            return finish();
+        }
 
         // an action, done in the conversation: talking already took its action (a house meeting takes one more)
         const act = (action: SocialAction, yes: Reply, no: Reply, about: string = "") => {

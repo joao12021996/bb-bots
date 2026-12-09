@@ -358,6 +358,17 @@ export abstract class ControllerCore {
         return (this.state.creeps || []).some((c) => c.playerId === playerId && c.botId === botId);
     }
 
+    // Last week's HoH (who can't play this week's HoH comp) is kept as a copy of the houseguest, and on the device
+    // that ran the comp, that copy is the live houseguest: it kept changing with them, while every device that loaded
+    // the season has a frozen copy. Online, that's two different seasons. Only who it was matters: keep just that.
+    protected pinPreviousHoh() {
+        const s = this.state;
+        [s.gameState, s.weekStartState].forEach((gs) => {
+            const prev = gs && (gs as any).previousHOH;
+            if (Array.isArray(prev) && prev.some((h: any) => h && Object.keys(h).length > 1)) (gs as any).previousHOH = prev.map((h: any) => ({ id: h.id }));
+        });
+    }
+
     protected holdGrudges() {
         const creeps = this.state.creeps || [];
         const above = creeps.filter((c) => {
@@ -369,6 +380,7 @@ export abstract class ControllerCore {
 
     protected save() {
         this.holdGrudges();
+        this.pinPreviousHoh();
         this.mergeTwinAlliances();
         if (this.net) this.net.saved(this.state);
         else if (!this.watching) writeSave(this.state);
@@ -463,7 +475,11 @@ export abstract class ControllerCore {
         }
     }
 
+    // whether this controller has shown anything yet (see run: resuming online while a scene is up)
+    private shownAny = false;
+
     protected show(prompt: Prompt): void {
+        this.shownAny = true;
         if (this.skipping) {
             const past = this.skipPast(prompt);
             if (past) {
@@ -603,11 +619,13 @@ export abstract class ControllerCore {
     protected showScene(scene: Scene, next: Step) {
         this.weekScenes.push(scene);
         this.state.step = next;
+        this.state.sceneUp = true;
         this.save();
         this.show({ kind: "scene", scene });
     }
 
     public continue = () => {
+        this.state.sceneUp = undefined;
         this.run();
     };
 
@@ -622,6 +640,7 @@ export abstract class ControllerCore {
         const a = s.announce!.shift()!;
         const scene = this.textScene(a.title, a.lines);
         this.weekScenes.push(scene);
+        this.state.sceneUp = true;
         this.save();
         this.show({ kind: "scene", scene });
     }
@@ -1131,6 +1150,12 @@ export abstract class ControllerCore {
     }
 
     protected run(): void {
+        // online, a device that loads the season while a scene is up (it isn't in the save, so resuming would skip
+        // it) waits on one too, so it's on the same screen as everyone else until the house moves on
+        if (this.state.sceneUp && this.net && !this.shownAny) {
+            this.shownAny = true;
+            return this.show({ kind: "scene", scene: this.textScene("Back in the house", ["Everyone's just finishing up here. Tap Continue when you're ready."]) });
+        }
         this.reseed();
         // the host has something to say first
         if (this.state.announce && this.state.announce.length > 0) return this.showAnnouncement();

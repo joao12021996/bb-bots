@@ -3,6 +3,7 @@ import { nonEvictedHouseguests } from "../../model";
 import { PlayerModeController, Step } from "../playerModeController";
 import { POWER_QUESTION, TALK_MAX_LENGTH, TALK_SUGGESTIONS } from "../social/botTalk";
 import { HOLDABLE } from "../social/powers";
+import { INTEREST_QUESTIONS, interestName } from "../social/interests";
 import { RUMOURS } from "../social/drama";
 import { PITCH_REASONS, PitchReason, reasonLine } from "../social/pitch";
 import { hasFinal2 } from "../social/promises";
@@ -18,7 +19,8 @@ type Picker =
     | { kind: "rumour" }
     | { kind: "rumourKind"; targetId: number }
     | { kind: "tell"; what: "tellVote" | "tellTarget" }
-    | { kind: "final3" };
+    | { kind: "final3" }
+    | { kind: "interest" };
 
 const chip = (kind: string) => `button is-small is-${kind}`;
 
@@ -155,6 +157,34 @@ export function BotTalkPanel(props: {
                             onClick={() => pitch(picker.targetId, r.id, picker.bus)}
                         >
                             {r.label}
+                        </button>
+                    ))}
+                </div>
+            </>
+        );
+    } else if (picker && picker.kind === "interest") {
+        const mine = controller.interestsOf(me.id);
+        menu = (
+            <>
+                <Subtle>
+                    Tell {bot.name} what you're into. Something in common brings you closer. It doesn't have to be
+                    true: type it yourself. But say opposite things to people who talk, and they'll work it out.
+                </Subtle>
+                <div className="bbb-talk-chips">
+                    {mine.likes.map((id) => (
+                        <button key={`l-${id}`} type="button" className={chip("success")} onClick={() => {
+                                setPicker(null);
+                                send(`I love ${interestName(id)}.`);
+                            }}>
+                            💚 {interestName(id)}
+                        </button>
+                    ))}
+                    {mine.dislikes.map((id) => (
+                        <button key={`d-${id}`} type="button" className={chip("danger")} onClick={() => {
+                                setPicker(null);
+                                send(`I can't stand ${interestName(id)}.`);
+                            }}>
+                            💔 {interestName(id)}
                         </button>
                     ))}
                 </div>
@@ -574,6 +604,14 @@ export function BotTalkPanel(props: {
                             {t}
                         </button>
                     ))}
+                    {INTEREST_QUESTIONS.map((t) => (
+                        <button key={t} type="button" className={chip("light")} onClick={() => send(t)}>
+                            {t}
+                        </button>
+                    ))}
+                    <button type="button" className={chip("light")} onClick={() => setPicker({ kind: "interest" })}>
+                        💬 Tell them what you're into
+                    </button>
                     {/* these need a who: pick them next */}
                     <button type="button" className={chip("light")} onClick={() => setPicker({ kind: "pitch" })}>
                         🗡️ Pitch a target

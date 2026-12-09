@@ -2,7 +2,8 @@ import React from "react";
 import { PlayerModeController } from "../playerModeController";
 import { Pledge, reputation, reputationLabel } from "../social/promises";
 import { aliveMembers } from "../social/alliances";
-import { Subtle } from "./common";
+import { Subtle, whenDone } from "./common";
+import { INTEREST_EVENTS } from "../social/interests";
 
 // The player's word: promises they made and were made, how each turned out, and their reputation.
 export function PromiseList(props: { controller: PlayerModeController; actorId: number }) {
@@ -167,6 +168,34 @@ export function Overheard(props: { controller: PlayerModeController; actorId: nu
                     </p>
                 );
             })}
+        </div>
+    );
+}
+
+// A house event this social time (cooking night, movie night...): go or not.
+export function HouseEventCard(props: { controller: PlayerModeController; actorId: number }) {
+    const { controller, actorId } = props;
+    const [, rerender] = React.useState(0);
+    const e = controller.houseEventNow();
+    if (!e) return null;
+    const ev = INTEREST_EVENTS[e.id];
+    const going = e.joined[actorId];
+    const choose = (join: boolean) => whenDone(controller.joinHouseEvent(join), () => rerender((n) => n + 1));
+    return (
+        <div className="bbb-card-box">
+            <div className="bbb-card-title">
+                {ev.emoji} Tonight: {ev.name}
+            </div>
+            <p>{ev.pitch}</p>
+            <p>
+                <button type="button" className={`button is-small ${going === true ? "is-success" : "is-light"}`} onClick={() => choose(true)}>
+                    {going === true ? "✅ You're going" : "I'm in"}
+                </button>{" "}
+                <button type="button" className={`button is-small ${going === false ? "is-dark" : "is-light"}`} onClick={() => choose(false)}>
+                    {going === false ? "Skipping it" : "Skip it"}
+                </button>
+            </p>
+            <Subtle>People who love it will warm to whoever shows up. You'll see who's into it, and who isn't.</Subtle>
         </div>
     );
 }

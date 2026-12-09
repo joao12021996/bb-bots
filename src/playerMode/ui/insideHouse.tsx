@@ -1,3 +1,4 @@
+import { interestName } from "../social/interests";
 import React from "react";
 import { nonEvictedHouseguests } from "../../model";
 import { listNames } from "../../utils/listStrings";
@@ -101,6 +102,17 @@ export function InsideHouse(props: { controller: PlayerModeController }) {
                                         </small>
                                     )}
                                     {!friend && !enemy && !target && <small className="bbb-subtle">still getting to know everyone</small>}
+                                    {(() => {
+                                        const x = controller.interestsOf(hg.id);
+                                        return x.likes.length > 0 ? (
+                                            <>
+                                                <br />
+                                                <small className="bbb-subtle">
+                                                    💚 {x.likes.map(interestName).join(", ")} · 💔 {x.dislikes.map(interestName).join(", ")}
+                                                </small>
+                                            </>
+                                        ) : null;
+                                    })()}
                                     {target && (
                                         <small>
                                             {friend || enemy ? " · " : ""}🎯 wants {name(target.id)} out

@@ -21,6 +21,8 @@ import { FaceEditor, Look } from "./faceEditor";
 import { PlayerModeScreen } from "./playerModeScreen";
 import { loadPref, savePref } from "../../prefs/prefs";
 import { statRoll } from "../../cartoon/cartoon";
+import { withMyInterests } from "../../career/myInterests";
+import { InterestsPicker } from "./interestsPicker";
 
 export { Stepper };
 
@@ -194,7 +196,9 @@ export function PlayerSetup() {
         setStarting(true);
         // skill randomizer: everyone gets secret, random Social and Comp scores
         const roll = () => statRoll(Math.random);
-        const players = hideSkills ? pool.map((hg) => ({ ...hg, social: roll(), comp: roll() })) : pool;
+        const rolled = hideSkills ? pool.map((hg) => ({ ...hg, social: roll(), comp: roll() })) : pool;
+        // playing alone: you bring your own likes and dislikes (with more players on one device, everyone's are dealt)
+        const players = playerCount === 1 ? rolled.map((hg, i) => (i === selected[0] ? withMyInterests(hg) : hg)) : rolled;
         const setup = buildSeason(players, selected, bots, cast$.value.options || {}, hohVeto, jury);
         // make uploaded portraits survive a reload
         await inlineBlobImages(setup.gameState.houseguests);
@@ -309,6 +313,7 @@ export function PlayerSetup() {
                     {t("give everyone secret, random Social and Comp scores, so nobody knows who's strongest. Revealed when the season ends.")}
                 </span>
             </label>
+            {playerCount === 1 && <InterestsPicker />}
             <DifficultyPicker value={difficulty} onChange={setDifficulty} />
             <div className="bbb-setting">
                 <b>🤫 {t("Secret powers")}</b>

@@ -474,3 +474,16 @@
 .bbb-house-talk-item p {
     margin: 2px 0;
 }
+
+/* your likes and dislikes */
+.bbb-interest-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 6px 0;
+    max-height: 260px;
+    overflow-y: auto;
+}
+.bbb-interest-chips .button[disabled] {
+    opacity: 0.35;
+}

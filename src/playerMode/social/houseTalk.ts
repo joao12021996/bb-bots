@@ -1,6 +1,7 @@
 import { getById, MutableGameState, nonEvictedHouseguests } from "../../model";
 import { hash01 } from "./personality";
 import { shiftRelationship } from "./socialActions";
+import { common, Interests, interestLine } from "./interests";
 
 // Bots talking to each other, in words: several conversations each social block. They're real: they move how the
 // two feel about each other (and about whoever they're talking about), and players nearby can overhear them.
@@ -13,7 +14,7 @@ import { shiftRelationship } from "./socialActions";
 //   flirt    - a showmance
 //   chat     - getting to know each other
 
-export type HouseTalkKind = "bond" | "scheme" | "tension" | "gossip" | "vote" | "alliance" | "flirt" | "chat";
+export type HouseTalkKind = "bond" | "scheme" | "tension" | "gossip" | "vote" | "alliance" | "flirt" | "interest" | "chat";
 
 export interface HouseTalk {
     round: number; // which social block it happened in (see ControllerHouse.finishSocialBlock)
@@ -26,6 +27,9 @@ export interface HouseTalk {
     good?: boolean; // gossip: nice or nasty
     agreed?: boolean; // scheme / vote: whether the other one went along with it
     allianceId?: number; // alliance talk: which one
+    // interest talk: what they talked about, and how each feels about it (1 loves, -1 can't stand, 0 neither)
+    interestId?: string;
+    feelings?: { a: number; b: number };
     lines: { fromId: number; text: string }[];
     heardBy: number[]; // players who overheard it
 }
@@ -37,6 +41,7 @@ export interface HouseTalkContext {
     sharedAlliance?: (a: number, b: number) => { id: number; name: string } | undefined;
     partner?: (id: number) => number | undefined; // showmances
     chatty?: (id: number) => number; // how much a bot gets around
+    interests?: (id: number) => Interests;
 }
 
 export const HOUSE_TALK_KEEP = 60;
@@ -64,6 +69,7 @@ const SAY = {
     allianceB: ["I know. We stick together, we're fine.", "Agreed. Nobody hears a word.", "As long as nobody flips, we run this house."],
     flirtA: ["You look really good today.", "Come sit with me later?", "Best part of my day is talking to you."],
     flirtB: ["Stop it. You're making me blush.", "Only if you save me a spot.", "Same. Don't tell anyone."],
+    shrug: ["Huh. Never really thought about it.", "Fair enough.", "I can see that.", "Oh yeah? Tell me more."],
     chatA: [
         "What do you miss most from home?",
         "Did you sleep at all last night?",
@@ -206,6 +212,32 @@ export function botConversations(
             // it rubs off: a friend's opinion carries more
             if (agrees || ba > 0.2) shiftRelationship(gs, b.id, c.id, (good ? 0.02 : -0.02) * (ba > 0.2 ? 1.5 : 1));
             shiftRelationship(gs, a.id, b.id, agrees ? 0.02 : -0.01);
+        } else if (ctx.interests && rand() < 0.75) {
+            // what they're into: a shared love (or hate) brings them together, a clash doesn't
+            const ia = ctx.interests(a.id);
+            const ib = ctx.interests(b.id);
+            const c = common(ia, ib);
+            const feel = (x: Interests, id: string) => (x.likes.includes(id) ? 1 : x.dislikes.includes(id) ? -1 : 0);
+            let id: string;
+            if (c.likes.length > 0 && rand() < 0.7) id = c.likes[Math.floor(rand() * c.likes.length)];
+            else if (c.clashes.length > 0 && rand() < 0.5) id = c.clashes[Math.floor(rand() * c.clashes.length)].id;
+            else if (c.dislikes.length > 0 && rand() < 0.5) id = c.dislikes[Math.floor(rand() * c.dislikes.length)];
+            else {
+                const own = [...ia.likes, ...ia.dislikes];
+                id = own[Math.floor(rand() * own.length)];
+            }
+            const fa = feel(ia, id);
+            const fb = feel(ib, id);
+            talk.kind = "interest";
+            talk.interestId = id;
+            talk.feelings = { a: fa, b: fb };
+            // whoever cares opens; if a doesn't, b does
+            const [first, second, f1, f2] = fa !== 0 ? [a, b, fa, fb] : [b, a, fb, fa];
+            say(first.id, interestLine(f1 > 0 ? "love" : "hate", id, `${key}:1`));
+            if (f2 === f1) say(second.id, interestLine(f1 > 0 ? "shared" : "sharedHate", id, `${key}:2`));
+            else if (f2 === -f1) say(second.id, interestLine(f1 > 0 ? "clashHate" : "clashLove", id, `${key}:2`));
+            else say(second.id, SAY.shrug[Math.floor(hash01(`${key}:shrug`) * SAY.shrug.length)]);
+            shiftRelationship(gs, a.id, b.id, f1 === f2 ? (f1 > 0 ? 0.05 : 0.035) : f2 === -f1 ? -0.03 : 0.01);
         } else {
             const i = Math.floor(hash01(`${key}:topic`) * SAY.chatA.length);
             say(a.id, SAY.chatA[i]);

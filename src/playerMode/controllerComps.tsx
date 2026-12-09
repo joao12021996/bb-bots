@@ -427,7 +427,8 @@ export abstract class ControllerComps extends ControllerCore {
                     const sofar = this.locked<{ score: number | null }>(`compStart:${seed}:${player.id}`);
                     const sim = comp.simulate(
                         { seed, gameState: this.gameState, history: this.compHistory, participants, playerId: player.id },
-                        this.botSkill(player),
+                        // seeded: a device that joins in the middle of the comp gets here with the dice somewhere else
+                        this.botSkill(player, `${seed}:away`),
                         seededRand(hashcode(`${seed}:bot:${player.id}`))
                     );
                     const score = sofar && sofar.score !== null ? sofar.score : sim.score;

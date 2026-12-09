@@ -34,7 +34,7 @@ import { exitReport } from "./social/exit";
 import { endgameOpen, Pact, pactBroken, pactOf } from "./social/endgame";
 import { listNames } from "../utils/listStrings";
 import { HOH, VETO } from "./terms";
-import { isRevealed, reveal, trustOf, honorChance, compareNotes } from "./social/promises";
+import { isRevealed, reveal, trustOf, honorChance, compareNotes, shiftTrust } from "./social/promises";
 import { blameVote } from "./social/campaign";
 import { apparentRelationship, assignPersonalities, hash01, PersonalityId, PersonalityInfo, PERSONALITIES, Situation, voice } from "./social/personality";
 import { botShowmances, partnerOf, Showmance } from "./social/showmance";
@@ -50,6 +50,7 @@ import { ControllerSocial } from "./controllerSocial";
 import { AllianceChat as AllianceChatState, ALLIANCE_CHAT_MAX, ChatLine, chatLine, CHAT_KEEP, nameList, readGroupMessage } from "./social/allianceChat";
 import { mentionsIn } from "./social/botTalk";
 import { botConversations, HouseTalk, HOUSE_TALK_KEEP } from "./social/houseTalk";
+import { compatibility, eventInterests, INTEREST_EVENTS, interestName, Interests, interestsFor } from "./social/interests";
 import { shuffled } from "./comps/random";
 
 // Life in the house around the ceremonies: the jury, personalities and showmances, the endgame, feuds, alliances,
@@ -238,6 +239,18 @@ export abstract class ControllerHouse extends ControllerSocial {
             s.personalities = assignPersonalities(bots, s.seed);
         }
         return s.personalities;
+    }
+
+    // What everyone loves and can't stand (see interests.ts). Older saves get theirs dealt when they load (and no
+    // first impressions: the season's already going).
+    get interests(): { [id: number]: Interests } {
+        const s = this.state;
+        if (!s.interests) s.interests = dealAllInterests(s.gameState, s.seed);
+        return s.interests;
+    }
+
+    public interestsOf(id: number): Interests {
+        return this.interests[id] || { likes: [], dislikes: [] };
     }
 
     public traitsOf(id: number): PersonalityInfo | undefined {
@@ -723,6 +736,7 @@ export abstract class ControllerHouse extends ControllerSocial {
             sharedAlliance: (x, y) => this.book.alliances.find((al) => al.memberIds.includes(x) && al.memberIds.includes(y)),
             partner: (id) => partnerOf(this.showmances, id),
             chatty: (id) => (this.traitsOf(id)?.chats ?? 1) * (this.isHaveNot(id) ? 0.4 : 1),
+            interests: (id) => this.interestsOf(id),
         });
         const players = nonEvictedHouseguests(gs).filter((hg) => s.humanIds.includes(hg.id));
         players.forEach((p) => {
@@ -744,6 +758,9 @@ export abstract class ControllerHouse extends ControllerSocial {
                     this.noteIntel(p.id, t.aId, `👂 Overheard them ${t.good ? "saying nice things about" : "trashing"} ${about} to ${b} ${w}.`);
                 } else if (t.kind === "tension") {
                     this.noteIntel(p.id, t.aId, `👂 Overheard them clashing with ${b} ${w}.`);
+                } else if (t.kind === "interest" && t.interestId) {
+                    this.learnInterest(p.id, t.aId, t.interestId);
+                    this.learnInterest(p.id, t.bId, t.interestId);
                 } else if (t.kind === "alliance" && t.allianceId !== undefined) {
                     const known = this.overheardBy(p.id);
                     const al = this.book.alliances.find((x) => x.id === t.allianceId);
@@ -755,10 +772,230 @@ export abstract class ControllerHouse extends ControllerSocial {
             });
         });
         talks.forEach((t) => {
+            // for the story: the first time two people find a love in common
+            if (t.kind === "interest" && t.interestId && t.feelings && t.feelings.a > 0 && t.feelings.b > 0) this.bondMoment(t.aId, t.bId, t.interestId);
             if (this.watching)
                 this.watchNote(`🗨️ ${getById(gs, t.aId).name} and ${getById(gs, t.bId).name}: ${t.lines.map((l) => `"${l.text}"`).join(" / ")}`);
         });
         s.houseTalk = [...(s.houseTalk || []), ...talks].slice(-HOUSE_TALK_KEEP);
+    }
+
+    // A player told two houseguests opposite things about something they love or hate. If those two are close,
+    // they compare notes, and the lie comes out: both trust the player less.
+    protected checkInterestLies(gs: MutableGameState) {
+        const s = this.state;
+        const claims = (s.interestClaims || []).filter((c) => !c.caught && !getById(gs, c.botId).isEvicted && !getById(gs, c.playerId).isEvicted);
+        const rand = () => Math.abs(rng().randomFloat());
+        claims.forEach((c) => {
+            if (c.caught) return;
+            const other = claims.find(
+                (d) => !d.caught && d.playerId === c.playerId && d.id === c.id && d.feel === -c.feel && d.botId !== c.botId
+            );
+            if (!other) return;
+            const close = Math.min(getById(gs, c.botId).relationships[other.botId] ?? 0, getById(gs, other.botId).relationships[c.botId] ?? 0);
+            if (close < 0.25 || rand() > 0.5) return;
+            c.caught = other.caught = true;
+            const a = getById(gs, c.botId).name;
+            const b = getById(gs, other.botId).name;
+            [c.botId, other.botId].forEach((botId) => {
+                shiftTrust(this.ledger, botId, c.playerId, -0.12);
+                shiftRelationship(gs, botId, c.playerId, -0.04);
+            });
+            this.tell(
+                [c.playerId],
+                `🤥 ${a} and ${b} got talking: you told ${a} you ${c.feel > 0 ? "love" : "can't stand"} ${interestName(c.id)}, and ${b} the opposite. Neither of them trusts you quite as much now.`
+            );
+            this.noteIntel(c.playerId, c.botId, `🤥 Caught you lying about ${interestName(c.id)} (week ${gs.phase}).`);
+            this.noteIntel(c.playerId, other.botId, `🤥 Caught you lying about ${interestName(c.id)} (week ${gs.phase}).`);
+        });
+    }
+
+    // How people play, and who can't stand what (see GAME_TRAITS in interests.ts): what's happened since the last
+    // social block changes how they feel. Someone who hates liars takes a broken promise harder; someone who loves
+    // loyalty warms to anyone who keeps their word; floaters, comp beasts, showmances, underdogs and big moves too.
+    protected traitReactions(gs: MutableGameState) {
+        const s = this.state;
+        const seen = (s.traitSeen = s.traitSeen || { pledges: [], couples: [], moves: 0 });
+        const alive = nonEvictedHouseguests(gs);
+        const likes = (id: number, x: string) => this.interestsOf(id).likes.includes(x);
+        const hates = (id: number, x: string) => this.interestsOf(id).dislikes.includes(x);
+        const shift = (a: number, b: number, d: number) => {
+            if (a !== b && !getById(gs, a).isEvicted && !getById(gs, b).isEvicted) shiftRelationship(gs, a, b, d);
+        };
+        // promises kept and broken
+        this.ledger.pledges
+            .filter((p) => (p.status === "kept" || p.status === "broken") && !seen.pledges.includes(p.id))
+            .forEach((p) => {
+                seen.pledges.push(p.id);
+                if (p.status === "broken" && (p.known || this.isHuman({ id: p.toId }) === false)) {
+                    if (hates(p.toId, "liars") || hates(p.toId, "backstabbers")) {
+                        shift(p.toId, p.fromId, -0.08);
+                        shiftTrust(this.ledger, p.toId, p.fromId, -0.08);
+                    }
+                } else if (p.status === "kept") {
+                    if (likes(p.toId, "honesty")) shift(p.toId, p.fromId, 0.03);
+                    if (likes(p.toId, "loyalty") && (p.kind === "final2" || p.kind === "safety" || p.kind === "veto")) shift(p.toId, p.fromId, 0.04);
+                }
+            });
+        // backstabs and big moves
+        const moves = (s.moves || []).slice(seen.moves);
+        seen.moves = (s.moves || []).length;
+        moves.forEach((m) =>
+            alive.forEach((hg) => {
+                if (m.kind === "backstab" && hates(hg.id, "backstabbers")) shift(hg.id, m.actorId, -0.04);
+                if (m.weight >= 2 && likes(hg.id, "bigMoves")) shift(hg.id, m.actorId, 0.03);
+            })
+        );
+        // new couples
+        this.showmances.forEach((sm) => {
+            const key = `${sm.a}:${sm.b}`;
+            if (seen.couples.includes(key)) return;
+            seen.couples.push(key);
+            alive.forEach((hg) => {
+                if (hates(hg.id, "showmances")) [sm.a, sm.b].forEach((id) => shift(hg.id, id, -0.04));
+                if (likes(hg.id, "showmances")) [sm.a, sm.b].forEach((id) => shift(hg.id, id, 0.02));
+            });
+        });
+        // every block: underdogs, floaters and comp beasts
+        const noms = s.week.nomineeIds || [];
+        const wins = (id: number) => compWins(getById(gs, id), s.history);
+        alive.forEach((hg) =>
+            alive.forEach((o) => {
+                if (o.id === hg.id) return;
+                if (likes(hg.id, "underdogs") && noms.includes(o.id)) shift(hg.id, o.id, 0.015);
+                if (hates(hg.id, "floaters") && gs.phase >= 3 && wins(o.id) === 0) shift(hg.id, o.id, -0.01);
+                if (hates(hg.id, "compBeasts") && wins(o.id) >= 3) shift(hg.id, o.id, -0.015);
+            })
+        );
+    }
+
+    // `playerId` found out how `aboutId` feels about an interest (if they feel anything): it goes in their notes.
+    public learnInterest(playerId: number, aboutId: number, interestId: string) {
+        if (playerId === aboutId || !this.isHuman({ id: playerId })) return;
+        const x = this.interestsOf(aboutId);
+        const feel = x.likes.includes(interestId) ? "love" : x.dislikes.includes(interestId) ? "hate" : null;
+        if (!feel) return;
+        const s = this.state;
+        const known = (s.knownInterests = s.knownInterests || {});
+        const mine = (known[playerId] = known[playerId] || {});
+        const list = (mine[aboutId] = mine[aboutId] || []);
+        if (list.includes(interestId)) return;
+        list.push(interestId);
+        this.noteIntel(playerId, aboutId, feel === "love" ? `💚 Loves ${interestName(interestId)}.` : `💔 Can't stand ${interestName(interestId)}.`);
+    }
+
+    // What a player knows about someone's likes and dislikes (everything, when watching the bots).
+    public knownInterestsOf(playerId: number, aboutId: number): Interests {
+        const x = this.interestsOf(aboutId);
+        if (this.watching || playerId === aboutId) return x;
+        const ids = ((this.state.knownInterests || {})[playerId] || {})[aboutId] || [];
+        return { likes: x.likes.filter((id) => ids.includes(id)), dislikes: x.dislikes.filter((id) => ids.includes(id)) };
+    }
+
+    // ---------- house events (cooking night, movie night...): about every other week ----------
+
+    // The event on in this social block, if there is one.
+    public houseEventNow(): { id: string; joined: { [playerId: number]: boolean } } | undefined {
+        const s = this.state;
+        const e = s.houseEvent;
+        return e && !e.done && e.round === (s.talkRound || 0) + 1 ? e : undefined;
+    }
+
+    // A player says whether they're going.
+    public joinHouseEvent(join: boolean) {
+        const actor = this.socialActor;
+        const e = this.houseEventNow();
+        if (!e || !actor || !this.isHuman(actor)) return;
+        e.joined[actor.id] = !!join;
+        this.save();
+    }
+
+    // Even weeks, now and then: an event for the next social block, around something enough of the house is into.
+    protected scheduleHouseEvent(gs: MutableGameState) {
+        const s = this.state;
+        const week = gs.phase;
+        const alive = nonEvictedHouseguests(gs);
+        if (week % 2 !== 0 || alive.length <= 4 || (s.houseEvent && s.houseEvent.week === week)) return;
+        if (Math.abs(rng().randomFloat()) > 0.8) return;
+        const fans = (id: string) => alive.filter((hg) => eventInterests(id).some((x) => this.interestsOf(hg.id).likes.includes(x))).length;
+        const options = Object.keys(INTEREST_EVENTS).filter((id) => fans(id) >= 2 && !(s.houseEvent && s.houseEvent.id === id));
+        if (options.length === 0) return;
+        const id = options.sort((a, b) => fans(b) - fans(a) || a.localeCompare(b))[Math.floor(Math.abs(rng().randomFloat()) * Math.min(3, options.length))];
+        s.houseEvent = { id, round: (s.talkRound || 0) + 1, week, joined: {} };
+        const ev = INTEREST_EVENTS[id];
+        this.tell(s.humanIds, `${ev.emoji} Coming up: ${ev.name}. ${ev.pitch} Going is up to you.`);
+    }
+
+    // The event happens: whoever loves it has a great time with the others who do; whoever can't stand it sulks.
+    // Players who went find out who loves and hates it. Saying you love it and not showing up gets noticed.
+    protected resolveHouseEvent(gs: MutableGameState) {
+        const s = this.state;
+        const e = s.houseEvent;
+        if (!e || e.done || e.round !== s.talkRound) return;
+        e.done = true;
+        const ev = INTEREST_EVENTS[e.id];
+        const related = eventInterests(e.id);
+        const feel = (id: number) => {
+            const x = this.interestsOf(id);
+            return related.some((r) => x.likes.includes(r)) ? 1 : related.some((r) => x.dislikes.includes(r)) ? -1 : 0;
+        };
+        const alive = nonEvictedHouseguests(gs);
+        const went = alive.filter((hg) => {
+            if (s.humanIds.includes(hg.id)) return !!e.joined[hg.id];
+            const f = feel(hg.id);
+            return Math.abs(rng().randomFloat()) < (f > 0 ? 0.9 : f < 0 ? 0.15 : 0.5);
+        });
+        const lovers = went.filter((hg) => feel(hg.id) > 0);
+        const haters = went.filter((hg) => feel(hg.id) < 0);
+        went.forEach((a) =>
+            went.forEach((b) => {
+                if (a.id >= b.id) return;
+                const fa = feel(a.id);
+                const fb = feel(b.id);
+                const d = fa > 0 && fb > 0 ? 0.04 : fa < 0 || fb < 0 ? -0.01 : fa > 0 || fb > 0 ? 0.015 : 0.01;
+                shiftRelationship(gs, a.id, b.id, d);
+            })
+        );
+        // players who went saw who was into it
+        went.filter((hg) => s.humanIds.includes(hg.id)).forEach((p) => {
+            went.forEach((o) => related.forEach((r) => this.learnInterest(p.id, o.id, r)));
+            const closer = lovers.filter((o) => o.id !== p.id).map((o) => o.name);
+            this.tell(
+                [p.id],
+                `${ev.emoji} You went to ${ev.name}.${closer.length ? ` You got closer with ${listNames(closer)}.` : ""}${
+                    haters.filter((o) => o.id !== p.id).length ? ` ${listNames(haters.filter((o) => o.id !== p.id).map((o) => o.name))} clearly didn't want to be there.` : ""
+                }`
+            );
+        });
+        // on the spot: a player who said they love it, and didn't come
+        (s.interestClaims || [])
+            .filter((c) => !c.caught && c.lie && c.feel > 0 && related.includes(c.id) && !e.joined[c.playerId] && went.some((hg) => hg.id === c.botId))
+            .forEach((c) => {
+                c.caught = true;
+                shiftTrust(this.ledger, c.botId, c.playerId, -0.1);
+                shiftRelationship(gs, c.botId, c.playerId, -0.03);
+                const bot = getById(gs, c.botId).name;
+                this.tell([c.playerId], `🤥 You told ${bot} you love ${interestName(c.id)}, then skipped ${ev.name}. ${bot} noticed.`);
+                this.noteIntel(c.playerId, c.botId, `🤥 Caught you out about ${interestName(c.id)} (week ${gs.phase}).`);
+            });
+        const line = `${ev.emoji} ${ev.name}: ${lovers.length ? `${listNames(lovers.map((hg) => hg.name))} had a great time` : "a quiet one"}${
+            haters.length ? `, and ${listNames(haters.map((hg) => hg.name))} sat through it, miserable` : ""
+        }.`;
+        this.feedPush(line);
+        (s.moments = s.moments || []).push({ week: e.week === gs.phase ? e.week : gs.phase, text: line.replace(/^\S+ /, "") });
+    }
+
+    // Two houseguests found a love in common: the first time, it's in the season's story (two a week at most).
+    protected bondMoment(aId: number, bId: number, interestId: string) {
+        const s = this.state;
+        const key = aId < bId ? `${aId}:${bId}` : `${bId}:${aId}`;
+        const bonded = (s.bonded = s.bonded || []);
+        if (bonded.includes(key)) return;
+        bonded.push(key);
+        const week = this.gameState.phase;
+        const moments = (s.moments = s.moments || []);
+        if (moments.filter((m) => m.week === week && m.text.includes("bonded")).length >= 2) return;
+        moments.push({ week, text: `${this.player(aId).name} and ${this.player(bId).name} bonded over ${interestName(interestId)}.` });
     }
 
     // What `playerId` overheard since their last social time.
@@ -1224,6 +1461,10 @@ export abstract class ControllerHouse extends ControllerSocial {
                 this.watching ? (line) => this.watchNote(line) : undefined
             );
             this.houseConversations(gs);
+            this.checkInterestLies(gs);
+            this.traitReactions(gs);
+            this.resolveHouseEvent(gs);
+            this.scheduleHouseEvent(gs);
             this.wildcardSwings(gs);
             botShowmances(gs, this.showmances, s.humanIds, (id) => (this.personalities[id] === "charmer" ? 2 : 1)).forEach((sm) => {
                 this.showmances.push(sm);
@@ -1231,7 +1472,14 @@ export abstract class ControllerHouse extends ControllerSocial {
                 this.watchNote(`💕 ${getById(gs, sm.a).name} and ${getById(gs, sm.b).name} are a showmance.`);
                 this.tell(s.humanIds, `💕 The house is buzzing: ${getById(gs, sm.a).name} and ${getById(gs, sm.b).name} are a showmance.`);
             });
-            botAllianceTime(gs, s.book, s.humanIds, this.watching ? (line) => this.watchNote(line) : undefined).forEach((invite) => {
+            botAllianceTime(
+                gs,
+                s.book,
+                s.humanIds,
+                this.watching ? (line) => this.watchNote(line) : undefined,
+                // kindred spirits: shared tastes make someone a likelier ally
+                (a, b) => 0.04 * compatibility(this.interestsOf(a), this.interestsOf(b))
+            ).forEach((invite) => {
                 s.approaches[invite.toId] = [
                     ...(s.approaches[invite.toId] || []),
                     { kind: "invite", fromId: invite.fromId, allianceId: invite.allianceId, name: invite.name },
@@ -1462,4 +1710,11 @@ export abstract class ControllerHouse extends ControllerSocial {
             battleBack: this.battleBackSlot && this.battleBackSlot.used ? { id: this.battleBackSlot.holderId!, week: this.battleBackSlot.week } : undefined,
         });
     }
+}
+
+// Everyone's likes and dislikes for a season: a player's own, if their profile has them; otherwise dealt.
+export function dealAllInterests(gs: GameState, seed: number): { [id: number]: Interests } {
+    const out: { [id: number]: Interests } = {};
+    gs.houseguests.forEach((hg) => (out[hg.id] = interestsFor(hg, `${seed}:interests:${hg.id}:${hg.name}`)));
+    return out;
 }

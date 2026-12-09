@@ -1,3 +1,4 @@
+import { cleanInterests } from "../../career/myInterests";
 import { defaultJurySize, PlayerProfile, validateJurySize } from "../../model";
 import { statRoll } from "../../cartoon/cartoon";
 import { SeasonRules, withDefaults } from "../rules";
@@ -16,6 +17,9 @@ export interface LobbySeat {
     imageURL: string;
     castIndex: number | null; // playing as a cast member, or null: as themselves
     flagged?: boolean; // caught cheating on this browser in the last week (see anticheat)
+    // their own likes and dislikes, if they've set some (checked before use: see cleanInterests)
+    likes?: string[];
+    dislikes?: string[];
 }
 
 export interface LobbySetup {
@@ -113,7 +117,13 @@ export function buildOnlineSeason(
         .map((spot) => (spot as { castIndex: number }).castIndex);
     // skill randomizer: everyone gets secret, random Social and Comp scores
     const roll = () => statRoll(Math.random);
-    const players = setup.hideSkills ? pool.map((hg) => ({ ...hg, social: roll(), comp: roll() })) : pool;
+    const rolled = setup.hideSkills ? pool.map((hg) => ({ ...hg, social: roll(), comp: roll() })) : pool;
+    // everyone brings their own likes and dislikes, if they set any
+    const players = rolled.map((hg, i) => {
+        const seat = setup.seats[playerIndexes.indexOf(i)];
+        const own = seat ? cleanInterests(seat) : null;
+        return own ? { ...hg, likes: own.likes, dislikes: own.dislikes } : { ...hg, likes: undefined, dislikes: undefined };
+    });
     const season = buildSeason(players, playerIndexes, botIndexes, castOptions, setup.hohPlaysVeto ?? hohPlaysVeto, lobbyJury(setup, houseOf(setup, cast).length));
     const save = newPlayerSave(season.gameState, season.humanIds, season.castOptions as CastOptionsOverride, setup.hideSkills, {
         difficulty: setup.difficulty,

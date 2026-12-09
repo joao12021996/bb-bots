@@ -34,6 +34,10 @@ export class PlayerProfile {
     public throws?: number;
     // All-Stars: what they did in the season they're coming back from (see career/halls.ts)
     public past?: PastSeason;
+    // what they love and can't stand (interest ids, see playerMode/social/interests.ts): a player's own choice;
+    // anyone without them gets some dealt at the start of the season
+    public likes?: string[];
+    public dislikes?: string[];
     constructor(init: InitPlayerProfile) {
         if (!init) {
             return;

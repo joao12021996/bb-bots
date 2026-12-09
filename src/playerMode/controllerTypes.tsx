@@ -1,5 +1,6 @@
 import { AllianceChat } from "./social/allianceChat";
 import { HouseTalk } from "./social/houseTalk";
+import { Interests } from "./social/interests";
 import { CheatReason } from "./anticheat";
 import { GameState, getById, Houseguest } from "../model";
 import { CastOptionsOverride } from "../components/episode/episodeFactory";
@@ -204,6 +205,21 @@ export interface PlayerSave {
     // bots' conversations with each other, and who overheard them (see houseConversations); `talkRound` counts the
     // social blocks they happened in
     houseTalk?: HouseTalk[];
+    // what everyone loves and can't stand (see interests.ts), and what each player has found out about it
+    interests?: { [id: number]: Interests };
+    knownInterests?: { [playerId: number]: { [id: number]: string[] } };
+    // what players told bots they love (1) or can't stand (-1): a lie can come out (see checkInterestLies)
+    // for the season's story: life in the house (bonds over shared interests, house events), and the pairs already
+    // told as having bonded
+    moments?: { week: number; text: string }[];
+    bonded?: string[];
+    // a house event (see interests.ts): announced for the next social block (`round`), and who's going
+    houseEvent?: { id: string; round: number; week: number; joined: { [playerId: number]: boolean }; done?: boolean };
+    // a scene is up, and the season carries on when everyone's pressed Continue (see ControllerCore.run)
+    sceneUp?: boolean;
+    // what traitReactions has already reacted to
+    traitSeen?: { pledges: number[]; couples: string[]; moves: number };
+    interestClaims?: { playerId: number; botId: number; id: string; feel: 1 | -1; week: number; lie: boolean; caught?: boolean }[];
     talkRound?: number;
     // alliance group chats (see allianceChat), per alliance
     allianceChats?: { [allianceId: number]: AllianceChat };

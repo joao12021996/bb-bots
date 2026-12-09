@@ -40,6 +40,8 @@ export interface SeasonStoryData {
     comps: StoryComp[];
     diary: { week: number; id: number; text: string }[];
     battleBack?: { id: number; week: number };
+    // life in the house: bonds over shared interests, house events (a line each)
+    moments?: { week: number; text: string }[];
 }
 
 export interface SharedSeason {
@@ -88,6 +90,7 @@ export function encodeSeason(season: SharedSeason): string {
                       c: season.story.comps.slice(0, MAX_COMPS).map((c) => [c.week, c.title, c.name, c.emoji, c.order, c.scores]),
                       d: season.story.diary.slice(0, MAX_DIARY).map((d) => [d.week, d.id, d.text.slice(0, MAX_TEXT)]),
                       b: season.story.battleBack ? [season.story.battleBack.id, season.story.battleBack.week] : 0,
+                      m: (season.story.moments || []).slice(0, MAX_DIARY).map((m) => [m.week, m.text.slice(0, MAX_TEXT)]),
                   },
               }
             : {}),
@@ -164,6 +167,10 @@ function readStory(s: any, id: (x: any) => number | undefined, ids: (list: any) 
             .map((d: any) => ({ week: num(d[0]), id: id(d[1])!, text: text(d[2], MAX_TEXT) }))
             .filter((d: { text: string }) => d.text.length > 0),
         battleBack: bbId !== undefined && b ? { id: bbId, week: num(b[1]) } : undefined,
+        moments: (Array.isArray(s.m) ? s.m.slice(0, MAX_DIARY) : [])
+            .filter((m: any) => Array.isArray(m))
+            .map((m: any) => ({ week: num(m[0]), text: text(m[1], MAX_TEXT) }))
+            .filter((m: { text: string }) => m.text.length > 0),
     };
 }
 

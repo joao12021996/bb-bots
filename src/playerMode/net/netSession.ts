@@ -1,3 +1,4 @@
+import { cleanInterests } from "../../career/myInterests";
 import { browserDevice, CheatReason, isCheatReason, isMarkedCheater, scoreProblem } from "../anticheat";
 import { BehaviorSubject, Subject } from "rxjs";
 import { cleanChat, cleanName } from "./filter";
@@ -45,6 +46,7 @@ export const NETWORKED_METHODS = [
     "allianceSuggest",
     "allianceDiscuss",
     "allianceChat",
+    "joinHouseEvent",
     "renameAlliance",
     "leave",
     "leak",
@@ -603,6 +605,8 @@ export class NetSession {
             imageURL: String(seat.imageURL || ""),
             castIndex: typeof seat.castIndex === "number" && seat.castIndex >= 0 && seat.castIndex < this.cast.length ? seat.castIndex : null,
             ...(seat.flagged === true ? { flagged: true } : {}),
+            // their own likes and dislikes: only real ones, that hold together
+            ...(cleanInterests(seat) || {}),
         };
         if (!canJoin(others, this.cast.length, clean)) {
             if (peerId === this.room.selfId) {

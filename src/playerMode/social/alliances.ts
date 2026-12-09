@@ -702,7 +702,14 @@ export function botAcceptsInvite(gs: GameState, book: AllianceBook, bot: Housegu
 
 // Bots work the house: social bots start alliances with their friends, or bring friends into one.
 // Invitations to players are returned so the player can answer them.
-export function botAllianceTime(gs: MutableGameState, book: AllianceBook, humanIds: number[], log?: (line: string) => void): BotInvite[] {
+// `affinity(a, b)`: how much more (or less) a wants b along than how they feel alone says: things in common.
+export function botAllianceTime(
+    gs: MutableGameState,
+    book: AllianceBook,
+    humanIds: number[],
+    log?: (line: string) => void,
+    affinity: (a: number, b: number) => number = () => 0
+): BotInvite[] {
     const invites: BotInvite[] = [];
     const everyone = nonEvictedHouseguests(gs);
     const maxSize = botAllianceCap(gs);
@@ -713,9 +720,8 @@ export function botAllianceTime(gs: MutableGameState, book: AllianceBook, humanI
             if (rand() > 0.06 + 0.025 * getSocial(bot)) return;
             const mine = alliancesOf(book, bot.id);
             const allies = alliesOf(book, bot.id);
-            const friends = everyone
-                .filter((hg) => hg.id !== bot.id && !allies.has(hg.id) && bot.relationships[hg.id] > 0.25)
-                .sort((x, y) => bot.relationships[y.id] - bot.relationships[x.id]);
+            const pull = (id: number) => bot.relationships[id] + affinity(bot.id, id);
+            const friends = everyone.filter((hg) => hg.id !== bot.id && !allies.has(hg.id) && pull(hg.id) > 0.25).sort((x, y) => pull(y.id) - pull(x.id));
             if (friends.length === 0) return;
             const growable = mine.filter((a) => a.memberIds.length < maxSize);
             if (growable.length > 0 && (mine.length >= 2 || rand() < 0.4)) {

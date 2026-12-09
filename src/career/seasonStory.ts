@@ -120,6 +120,10 @@ export function writeStory(season: SharedSeason): SeasonStory {
         if (replacements.length > 0 && w.hoh !== undefined)
             p.push(`${name(w.hoh)} named ${names(replacements)} as the replacement${replacements.length > 1 ? "s" : ""}.`);
 
+        // life in the house that week
+        const around = ((story && story.moments) || []).filter((m) => m.week === weekNo).map((m) => m.text);
+        if (around.length > 0) p.push(around.join(" "));
+
         // eviction night
         const out = w.evicted[0];
         const idx = out === undefined ? -1 : w.noms.indexOf(out);

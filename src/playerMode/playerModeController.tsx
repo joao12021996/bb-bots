@@ -27,6 +27,8 @@ import { compById, finaleComps, pickQuickComp } from "./comps";
 import { seededRand } from "./comps/random";
 import { botVetoPick, compRecord, DrawEvent, drawLine } from "./comps/vetoDraw";
 import { shiftRelationship, SocialMemory } from "./social/socialActions";
+import { dealAllInterests } from "./controllerHouse";
+import { firstImpression } from "./social/interests";
 import { aliveMembers, botNominate, botSuggestion, botVeto, betrayedAfterLeaving, emptyBook, holdMeeting, pruneAlliances, walkedOutOn } from "./social/alliances";
 import { askVetoFavour, tradeText, VetoFavour, vetoSnub } from "./social/campaign";
 import {
@@ -2287,6 +2289,7 @@ export class PlayerModeController extends ControllerHouse {
             comps,
             diary,
             battleBack: bb && bb.used && bb.holderId !== undefined ? { id: bb.holderId, week: bb.week } : undefined,
+            moments: s.moments || [],
         };
     }
 
@@ -2480,7 +2483,17 @@ export function newPlayerSave(
     const powers = schedulePowers(chosen, totalWeeks(gameState), rand);
     const social: { [id: number]: SocialMemory } = {};
     humanIds.forEach((id) => (social[id] = { chatsThisWeek: {} }));
+    // what everyone loves and can't stand, and the first impressions that come from it: a small nudge, either way
+    const interests = dealAllInterests(gameState, seed);
+    const gs = new MutableGameState(gameState);
+    gs.houseguests.forEach((a) =>
+        gs.houseguests.forEach((b) => {
+            if (a.id < b.id) shiftRelationship(gs, a.id, b.id, firstImpression(interests[a.id], interests[b.id]));
+        })
+    );
+    gameState = new GameState(gs);
     return {
+        interests,
         version: 3,
         humanIds,
         seed,

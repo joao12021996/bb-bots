@@ -815,9 +815,7 @@ describe("online play", () => {
     });
 
     it("a bot plays for a player who's been gone a while, until they're back", () => {
-        // KNOWN BUG: with some seasons (seeds 12, 44, 58 and, since the bots' conversations, 31), the returning device
-        // rebuilds a different state from the host's save and the moves since, and fetches the season once more
-        const { hub, host, clients } = setup(10, [0, 3, 6], 7);
+        const { hub, host, clients } = setup(10, [0, 3, 6], 31);
         let all = [host, ...clients];
         for (let i = 0; i < 40; i++) step(hub, all);
         clients[1].leave();

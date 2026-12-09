@@ -1,3 +1,5 @@
+import { withMyInterests } from "../../career/myInterests";
+import { InterestsPicker } from "./interestsPicker";
 import React from "react";
 import { t } from "../../i18n/i18n";
 import { getById, PlayerProfile } from "../../model";
@@ -224,12 +226,12 @@ function LobbyRoom(props: { session: NetSession; status: NetStatus }) {
         const clean = name.trim();
         if (!clean) return;
         saveName(clean);
-        session.takeSeat({ name: clean, imageURL: photo || cartoonFor(clean), castIndex: null });
+        session.takeSeat(withMyInterests({ name: clean, imageURL: photo || cartoonFor(clean), castIndex: null as number | null }));
     };
 
     const joinAs = (castIndex: number) => {
         const card = cast[castIndex];
-        session.takeSeat({ name: card.name, imageURL: card.imageURL, castIndex });
+        session.takeSeat(withMyInterests({ name: card.name, imageURL: card.imageURL, castIndex: castIndex as number | null }));
     };
 
     const start = async () => {
@@ -257,6 +259,8 @@ function LobbyRoom(props: { session: NetSession; status: NetStatus }) {
                 </Subtle>
             </div>
             <RoomCode code={status.code} />
+            {/* set before taking a seat: they go with it */}
+            {!mine && <InterestsPicker />}
 
             <div className="bbb-lobby-me">
                 {mine ? (
