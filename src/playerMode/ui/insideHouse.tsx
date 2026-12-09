@@ -69,9 +69,13 @@ export function InsideHouse(props: { controller: PlayerModeController }) {
                     {alive.map((hg) => {
                         const others = alive.filter((o) => o.id !== hg.id);
                         const sorted = [...others].sort((x, y) => (hg.relationships[y.id] ?? 0) - (hg.relationships[x.id] ?? 0));
-                        const friend = sorted[0];
-                        const enemy = sorted[sorted.length - 1];
-                        const target = hg.hitList.find((e) => isIn(e.id) && e.id !== hg.id);
+                        // only someone who stands out: on day one everyone's a stranger, and a tie isn't a favourite
+                        const rel = (o?: { id: number }) => (o ? hg.relationships[o.id] ?? 0 : 0);
+                        const friend = rel(sorted[0]) > 0.1 && rel(sorted[0]) > rel(sorted[1]) + 0.01 ? sorted[0] : undefined;
+                        const last = sorted[sorted.length - 1];
+                        const enemy = rel(last) < -0.1 && rel(last) < rel(sorted[sorted.length - 2]) - 0.01 ? last : undefined;
+                        const ranked = hg.hitList.filter((e) => isIn(e.id) && e.id !== hg.id);
+                        const target = ranked.length > 0 && (ranked.length === 1 || ranked[1].value - ranked[0].value > 1e-6) ? ranked[0] : undefined;
                         const p = personalities[hg.id] ? PERSONALITIES[personalities[hg.id]] : null;
                         return (
                             <div key={hg.id} className="bbb-inside-hg">
@@ -92,14 +96,14 @@ export function InsideHouse(props: { controller: PlayerModeController }) {
                                     )}
                                     {enemy && enemy !== friend && (
                                         <small>
-                                            {" "}
-                                            · {feelingLabel(hg.relationships[enemy.id] ?? 0).emoji} coldest to {enemy.name}
+                                            {friend ? " · " : ""}
+                                            {feelingLabel(hg.relationships[enemy.id] ?? 0).emoji} coldest to {enemy.name}
                                         </small>
                                     )}
+                                    {!friend && !enemy && !target && <small className="bbb-subtle">still getting to know everyone</small>}
                                     {target && (
                                         <small>
-                                            {" "}
-                                            · 🎯 wants {name(target.id)} out
+                                            {friend || enemy ? " · " : ""}🎯 wants {name(target.id)} out
                                         </small>
                                     )}
                                 </div>

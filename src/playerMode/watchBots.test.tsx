@@ -60,6 +60,18 @@ describe("watching the bots", () => {
         expect(div.textContent).toContain("The Night Owls");
         expect(div.textContent).toContain(`after ${controller.player(5).name}`);
         expect(div.textContent).toContain(controller.player(7).name);
+        // day one: nobody knows anyone yet, so nobody's closest, coldest, or a target
+        expect(div.textContent).toContain("still getting to know everyone");
+        expect(div.textContent).not.toContain("closest to");
+        expect(div.textContent).not.toContain("coldest to");
+        // once someone stands out, it shows
+        controller.player(1).relationships[4] = 0.5;
+        controller.player(1).relationships[6] = -0.5;
+        act(() => {
+            ReactDOM.render(<InsideHouse controller={controller} />, div);
+        });
+        expect(div.textContent).toContain(`closest to ${controller.player(4).name}`);
+        expect(div.textContent).toContain(`coldest to ${controller.player(6).name}`);
         ReactDOM.unmountComponentAtNode(div);
     });
 });
