@@ -44,7 +44,7 @@ import { PawnTalk as PawnTalkRecord } from "./social/pawnTalk";
 import { feelingLabel } from "./social/socialActions";
 import { DiaryEntry, diaryEntries, recapText } from "./social/diary";
 import { battleBackCandidates, battleBackDue, haveNotCount } from "./social/twists";
-import { afterSocial, blockName as socialBlockName, Step } from "./week";
+import { afterSocial, blockName as socialBlockName, nomsSetStep, Step } from "./week";
 
 import { ControllerSocial } from "./controllerSocial";
 import { AllianceChat as AllianceChatState, ALLIANCE_CHAT_MAX, ChatLine, chatLine, CHAT_KEEP, nameList, readGroupMessage } from "./social/allianceChat";
@@ -716,23 +716,47 @@ export abstract class ControllerHouse extends ControllerSocial {
         const s = this.state;
         const round = (s.talkRound = (s.talkRound || 0) + 1);
         const rand = () => Math.abs(rng().randomFloat());
-        const talks = botConversations(gs, s.humanIds, round, this.currentDay(), rand, (id) => (this.traitsOf(id)?.chats ?? 1) * (this.isHaveNot(id) ? 0.4 : 1));
+        const noms = s.week.nomineeIds || [];
+        const talks = botConversations(gs, s.humanIds, round, this.currentDay(), rand, {
+            nomineeIds: nomsSetStep(s.step) ? noms : [],
+            hohId: s.week.hohId,
+            sharedAlliance: (x, y) => this.book.alliances.find((al) => al.memberIds.includes(x) && al.memberIds.includes(y)),
+            partner: (id) => partnerOf(this.showmances, id),
+            chatty: (id) => (this.traitsOf(id)?.chats ?? 1) * (this.isHaveNot(id) ? 0.4 : 1),
+        });
         const players = nonEvictedHouseguests(gs).filter((hg) => s.humanIds.includes(hg.id));
-        talks.forEach((t) => {
-            const a = getById(gs, t.aId).name;
-            const b = getById(gs, t.bId).name;
-            players.forEach((p) => {
-                // you hear more when it's about you (people get careless), and more if you get around
-                if (rand() >= (t.aboutId === p.id ? 0.55 : 0.35)) return;
+        players.forEach((p) => {
+            // you catch some of what's said around the house: more when it's about you (people get careless)
+            const heard = talks.filter((t) => rand() < (t.aboutId === p.id ? 0.7 : 0.45));
+            if (heard.length === 0 && talks.length > 0) heard.push(talks[Math.floor(rand() * talks.length)]);
+            heard.forEach((t) => {
                 t.heardBy.push(p.id);
-                if (t.kind === "scheme" && t.aboutId !== undefined) {
-                    const about = t.aboutId === p.id ? "you" : getById(gs, t.aboutId).name;
-                    this.noteIntel(p.id, t.aId, `👂 Overheard them telling ${b} they want ${about} out (week ${gs.phase}).`);
-                    if (t.agreed) this.noteIntel(p.id, t.bId, `👂 Overheard them agreeing with ${a} to go after ${about} (week ${gs.phase}).`);
+                const a = getById(gs, t.aId).name;
+                const b = getById(gs, t.bId).name;
+                const about = t.aboutId === undefined ? "" : t.aboutId === p.id ? "you" : getById(gs, t.aboutId).name;
+                const w = `(week ${gs.phase})`;
+                if (t.kind === "scheme") {
+                    this.noteIntel(p.id, t.aId, `👂 Overheard them telling ${b} they want ${about} out ${w}.`);
+                    if (t.agreed) this.noteIntel(p.id, t.bId, `👂 Overheard them agreeing with ${a} to go after ${about} ${w}.`);
+                } else if (t.kind === "vote") {
+                    this.noteIntel(p.id, t.aId, `👂 Overheard them telling ${b} they're voting ${about} out ${w}.`);
+                } else if (t.kind === "gossip" && t.aboutId !== undefined) {
+                    this.noteIntel(p.id, t.aId, `👂 Overheard them ${t.good ? "saying nice things about" : "trashing"} ${about} to ${b} ${w}.`);
+                } else if (t.kind === "tension") {
+                    this.noteIntel(p.id, t.aId, `👂 Overheard them clashing with ${b} ${w}.`);
+                } else if (t.kind === "alliance" && t.allianceId !== undefined) {
+                    const known = this.overheardBy(p.id);
+                    const al = this.book.alliances.find((x) => x.id === t.allianceId);
+                    if (al && !al.memberIds.includes(p.id) && !known.includes(al.id)) {
+                        s.overheard = { ...(s.overheard || {}), [p.id]: [...known, al.id] };
+                        this.noteIntel(p.id, t.aId, `👂 Overheard them and ${b} talking about their alliance, ${al.name} ${w}.`);
+                    }
                 }
-                if (t.kind === "tension") this.noteIntel(p.id, t.aId, `👂 Overheard them clashing with ${b} (week ${gs.phase}).`);
             });
-            if (this.watching) this.watchNote(`🗨️ ${a} and ${b}: ${t.lines.map((l) => `"${l.text}"`).join(" / ")}`);
+        });
+        talks.forEach((t) => {
+            if (this.watching)
+                this.watchNote(`🗨️ ${getById(gs, t.aId).name} and ${getById(gs, t.bId).name}: ${t.lines.map((l) => `"${l.text}"`).join(" / ")}`);
         });
         s.houseTalk = [...(s.houseTalk || []), ...talks].slice(-HOUSE_TALK_KEEP);
     }

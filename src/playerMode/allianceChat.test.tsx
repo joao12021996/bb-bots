@@ -151,6 +151,15 @@ describe("bots talking to each other", () => {
         gs.houseguests[1].hitList = [{ id: 4, hits: 1 } as any];
         set(gs, 2, 4, 0.6);
         expect(talk(gs, 0.1)).toMatchObject({ kind: "scheme", agreed: false });
+
+        // gossip: talking about someone else (here, someone HG1 can't stand), and it rubs off on the listener
+        gs = house();
+        gs.houseguests[1].hitList = [];
+        set(gs, 1, 4, -0.8);
+        const gossip = talk(gs);
+        expect(gossip).toMatchObject({ kind: "gossip", aboutId: 4, good: false, agreed: true });
+        expect(gossip.lines[0].text).toContain("HG4");
+        expect(gs.houseguests[2].relationships[4]).toBeLessThan(0);
     });
 
     it("in a season, players overhear some of it (and schemes go in their notes), with no gendered pronouns", () => {
@@ -169,7 +178,8 @@ describe("bots talking to each other", () => {
         const talks = controller.state.houseTalk || [];
         expect(talks.length).toBeGreaterThan(5);
         expect(heard).toBeGreaterThan(0);
-        expect(new Set(talks.map((t) => t.kind)).size).toBeGreaterThan(1);
+        expect(new Set(talks.map((t) => t.kind)).size).toBeGreaterThan(3);
+        expect(talks.some((t) => t.kind === "gossip")).toBe(true);
         talks.forEach((t) => t.lines.forEach((l) => expect(l.text).not.toMatch(/undefined|\{t\}|\bhe\b|\bshe\b|\bhis\b|\bher\b/i)));
     });
 });

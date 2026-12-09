@@ -184,7 +184,7 @@ export function OverheardTalk(props: { controller: PlayerModeController; actorId
                 <div key={i} className="bbb-house-talk-item">
                     <Subtle>
                         {name(t.aId)} and {name(t.bId)}
-                        {t.kind === "scheme" && t.aboutId === actorId ? ", about you" : ""}
+                        {t.aboutId === actorId ? ", talking about you" : ""}
                     </Subtle>
                     {t.lines.map((l, j) => (
                         <p key={j}>
