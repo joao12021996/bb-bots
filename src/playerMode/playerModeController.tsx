@@ -62,7 +62,7 @@ import { recordDaily } from "../career/daily";
 import { encodeSeason, SeasonStoryData, SharedSeason } from "../career/seasonShare";
 import { ShareSeasonLink } from "../career/seasonShareButton";
 import { CreateStoryButton } from "../career/seasonStoryView";
-import { DailyCard } from "./ui/dailyCard";
+import { DailyGameOver } from "./ui/dailyCard";
 import { evictionIntro, finaleIntro } from "./social/narration";
 import { montageLines } from "./social/montage";
 import { seasonAwards, seasonStats } from "./social/awards";
@@ -2422,7 +2422,7 @@ export class PlayerModeController extends ControllerHouse {
             kind: "gameOver",
             content: (
                 <div>
-                    {dailyCard && <DailyCard />}
+                    {dailyCard && <DailyGameOver />}
                     {!this.watching && <ShareSeasonLink season={shared} />}
                     <p style={{ textAlign: "center", margin: "10px 0" }}>
                         <CreateStoryButton season={shared} />

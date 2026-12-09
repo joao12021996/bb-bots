@@ -100,3 +100,29 @@ describe("the season's story", () => {
         expect(document.body.classList.contains("bbb-story-open")).toBe(false);
     });
 });
+
+describe("reviewing the day's season", () => {
+    it("right after it ends: the result card has the season to watch back, and back to the results from there", () => {
+        window.localStorage.clear();
+        const { recordDaily, dailyKey } = require("./daily");
+        const { DailyGameOver } = require("../playerMode/ui/dailyCard");
+        const shared = playedSeason(77).sharedSeason();
+        recordDaily({ key: dailyKey(), when: 1, name: "HG2", placement: 3, castSize: 10, won: false, hohWins: 1, vetoWins: 0, juryVotesFor: 0, juryVotesTotal: 0, weeks: 7, season: encodeSeason(shared) });
+        const div = document.createElement("div");
+        document.body.appendChild(div);
+        act(() => {
+            ReactDOM.render(<DailyGameOver />, div);
+        });
+        expect(div.textContent).toContain("Share your result");
+        const review = Array.from(div.querySelectorAll("button")).find((b) => /Review the game/.test(b.textContent || ""))!;
+        expect(review).toBeDefined();
+        act(() => review.click());
+        expect(div.textContent).toContain("Read the story");
+        const back = Array.from(div.querySelectorAll("button")).find((b) => /Back to the results/.test(b.textContent || ""));
+        expect(back).toBeDefined();
+        act(() => back!.click());
+        expect(div.textContent).toContain("Share your result");
+        ReactDOM.unmountComponentAtNode(div);
+        div.remove();
+    });
+});

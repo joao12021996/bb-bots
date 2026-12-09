@@ -7,6 +7,7 @@ import { t } from "../../i18n/i18n";
 import { cartoonFor } from "../../cartoon/cartoon";
 import { FaceEditor } from "./faceEditor";
 import { decodeSeason, SharedSeason } from "../../career/seasonShare";
+import { SeasonReplay } from "../../career/seasonReplay";
 
 function untilNext(ms: number): string {
     const minutes = Math.ceil(ms / 60000);
@@ -158,4 +159,11 @@ export function DailyCard(props: {
             )}
         </div>
     );
+}
+
+// At the end of the day's season: the result to share, and the season to watch back (and read its story), right there.
+export function DailyGameOver(): JSX.Element | null {
+    const [reviewing, setReviewing] = React.useState<SharedSeason | null>(null);
+    if (reviewing) return <SeasonReplay season={reviewing} doneLabel={`← ${t("Back to the results")}`} onDone={() => setReviewing(null)} />;
+    return <DailyCard onReview={setReviewing} />;
 }
