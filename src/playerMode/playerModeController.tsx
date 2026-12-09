@@ -560,8 +560,14 @@ export class PlayerModeController extends ControllerHouse {
         const howMany = hohCount === 1 ? "one houseguest" : hohCount === 2 ? "two houseguests" : "three houseguests";
         const pawns = ((s.week.room && s.week.room.pawns) || []).filter((p) => p.yes).map((p) => this.player(p.id).name);
         const backdoor = s.week.backdoor;
+        // nominating an ally who didn't agree to be a pawn turns on the alliance: say so up front
+        const agreedPawns = ((s.week.room && s.week.room.hohId === hoh.id && s.week.room.pawns) || []).filter((p) => p.yes).map((p) => p.id);
+        const atRisk = this.allyIds(hoh.id).filter((id) => !agreedPawns.includes(id) && !this.player(id).isEvicted);
         const pawnLine =
             (pawns.length > 0 ? ` 🙋 Okay going up as a pawn: ${listNames(pawns)}.` : "") +
+            (atRisk.length > 0 && !secret
+                ? ` ⚠️ Nominating an alliance mate (${listNames(atRisk.map((id) => this.player(id).name))}) is a backstab, even as a pawn you mean to save: you'd be kicked out of your alliance with them. Ask them to be your pawn first, in the ${HOH} room.`
+                : "") +
             (backdoor !== undefined && !this.player(backdoor).isEvicted
                 ? ` 🚪 Your backdoor plan: leave ${this.player(backdoor).name} off the block for now.`
                 : "");
@@ -581,7 +587,8 @@ export class PlayerModeController extends ControllerHouse {
                     const allies = this.allyIds(hoh.id);
                     finish(
                         ids,
-                        ids.filter((id) => allies.includes(id))
+                        // an ally who agreed to go up as a pawn isn't betrayed
+                        ids.filter((id) => allies.includes(id) && !agreedPawns.includes(id))
                     );
                 },
             })

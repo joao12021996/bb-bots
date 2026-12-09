@@ -405,6 +405,29 @@ describe("player mode screens", () => {
         expect((controller as any).roomSway().targets).toContain(0);
     });
 
+    it("a player HoH is warned before nominating an ally, and an ally who agreed to be their pawn isn't betrayed", () => {
+        const controller = controllerAtSocial();
+        const s = controller.state;
+        let prompt: Prompt | null = null;
+        controller.prompt$.subscribe((p) => (prompt = p));
+        s.week = { hohId: 0 };
+        s.week.room = openHohRoom(new MutableGameState(controller.gameState), s.book, 0, s.humanIds, []);
+        s.week.room.pawns = [{ id: 1, yes: true }];
+        const allies = controller.allyIds(0);
+        expect(allies).toContain(1);
+        const other = allies.find((id) => id !== 1)!;
+        expect(other).toBeDefined();
+        const stabbed: number[] = [];
+        (controller as any).backstab = (_: number, victim: number) => stabbed.push(victim);
+        (controller as any).nominations();
+        const p = prompt as unknown as Prompt & { kind: "choose" };
+        expect(p.title).toBe("Nomination Ceremony");
+        expect(p.text).toContain("⚠️");
+        expect(p.text).toContain(controller.player(other).name);
+        p.resolve([1, other]);
+        expect(stabbed).toEqual([other]);
+    });
+
     it("a bot HoH puts up the player who agreed to be its pawn, and later owes them: put up by them, it takes it well", () => {
         const controller = controllerAtSocial();
         const s = controller.state;
