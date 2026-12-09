@@ -66,6 +66,7 @@ export type Approach =
     | { kind: "votePlea"; fromId: number } // a nominee: "keep me, and you're safe if I win HoH"
     | { kind: "voteAsk"; fromId: number; targetId: number } // anyone: "vote out X with me"
     | { kind: "vetoPlea"; fromId: number } // a nominee, to the veto holder: "use it on me"
+    | { kind: "powerAsk"; fromId: number } // "somebody got a secret power: is it you?"
     | { kind: "vetoKeep"; fromId: number } // the HoH, to the veto holder: "keep the nominations the same"
     | { kind: "sides"; fromId: number; otherId: number } // a blow-up between two houseguests: pick a side
     | { kind: "throwAsk"; fromId: number; role: "hoh" | "veto" }; // "throw the comp for me" (they'd owe you)

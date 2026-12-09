@@ -36,7 +36,7 @@ import {
 import { Deal } from "./social/hohRoom";
 import { listNames } from "../utils/listStrings";
 import { weekStartDay } from "./days";
-import { POWERS } from "./social/powers";
+import { HOLDABLE, POWERS } from "./social/powers";
 import { makeYourCase, offerFinal3, Pact } from "./social/endgame";
 import { previouslyOn } from "./social/narration";
 import { HOH, VETO } from "./terms";
@@ -53,6 +53,7 @@ import {
     hasFinal2,
     belief,
     final2Partners,
+    shiftTrust,
     reputation,
     reputationLabel,
 } from "./social/promises";
@@ -407,11 +408,49 @@ export abstract class ControllerSocial extends ControllerComps {
                 s.week.hohId,
                 this.throwRole()
             );
-            const pleas = this.vetoPleas(actor.id);
+            const pleas = [...this.vetoPleas(actor.id), ...this.powerAsks(actor.id)];
             s.approaches[actor.id] = [...(s.approaches[actor.id] || []), ...pleas, ...fresh, ...deals];
             [...pleas, ...fresh, ...deals].forEach((a) => this.noteRead(actor.id, a.fromId));
             this.save();
         }
+    }
+
+    // Somebody got a secret power and nobody's said who: now and then a bot comes to ask a player if it's them.
+    protected powerAsks(playerId: number): Approach[] {
+        const s = this.state;
+        const week = this.gameState.phase;
+        const live = this.powers.slots.filter((sl) => HOLDABLE.includes(sl.id) && sl.holderId !== undefined && !sl.used);
+        if (live.length === 0 || (s.powerTalk || []).some((t) => t.fromId === playerId && t.week === week)) return [];
+        this.reseed(`powerAsk:${playerId}`);
+        if (Math.abs(rng().randomFloat()) >= 0.3) return [];
+        const askers = nonEvictedHouseguests(this.gameState).filter(
+            (hg) => !this.isHuman(hg) && (hg.relationships[playerId] ?? 0) > -0.3 && !live.some((sl) => sl.holderId === hg.id)
+        );
+        if (askers.length === 0) return [];
+        return [{ kind: "powerAsk", fromId: askers[Math.floor(Math.abs(rng().randomFloat()) * askers.length)].id }];
+    }
+
+    // A secret power played in the open: whoever its holder told "no power" knows now that it was a lie. Bots trust
+    // them less; players get it in their notes.
+    protected exposePowerLies(holderId: number) {
+        const s = this.state;
+        const holder = this.player(holderId);
+        const lies = (s.powerTalk || []).filter((t) => t.fromId === holderId && !t.saidYes && !t.exposed && !this.player(t.toId).isEvicted);
+        if (lies.length === 0) return;
+        this.mutate((gs) =>
+            lies.forEach((t) => {
+                t.exposed = true;
+                const listener = this.player(t.toId);
+                if (this.isHuman(listener)) {
+                    this.tell([t.toId], `🤥 ${holder.name} told you in week ${t.week} they had no secret power. They lied.`);
+                    this.noteIntel(t.toId, holderId, `🤥 Lied to you about having a secret power (week ${t.week}).`);
+                    return;
+                }
+                shiftTrust(this.ledger, t.toId, holderId, -0.25);
+                shiftRelationship(gs, t.toId, holderId, -0.06);
+                this.tell([holderId], `🤥 ${listener.name} remembers you told them in week ${t.week} you had no secret power.`);
+            })
+        );
     }
 
     // After the veto comp, the nominees (and the HoH) come to a player who holds the veto to make their case: "use it
@@ -610,6 +649,20 @@ export abstract class ControllerSocial extends ControllerComps {
                     good: true,
                 };
             });
+        } else if (approach.kind === "powerAsk") {
+            // the truth, a lie, or a bluff: a lie comes out if the power's played in the open
+            const holds = !!this.heldPower(actor.id);
+            this.recordPowerTalk(actor.id, from.id, accept);
+            outcome = this.mutate((gs) => {
+                if (accept && holds) {
+                    shiftRelationship(gs, actor.id, from.id, 0.04);
+                    shiftTrust(this.ledger, from.id, actor.id, 0.05);
+                    return { text: `You told ${from.name} the truth: the power's yours. They won't forget you trusted them.`, good: true };
+                }
+                if (accept) return { text: `You told ${from.name} you have a secret power. You don't. Whether they believe it is another matter.`, good: true };
+                if (holds) return { text: `You told ${from.name} it isn't you. It is. Play it in the open, and they'll know you lied.`, good: true };
+                return { text: `You told ${from.name} the truth: it isn't you.`, good: true };
+            });
         } else if (approach.kind === "voteAsk") {
             const target = this.player(approach.targetId).name;
             outcome = this.mutate((gs) => {
@@ -682,6 +735,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 return `You've got the ${VETO}, and I'm on the block. Please, use it on me. I won't forget it.`;
             case "vetoKeep":
                 return `I need those nominations to stay the same. Don't use the ${VETO}, okay?`;
+            case "powerAsk":
+                return "Be honest with me. Somebody in here got a secret power. Is it you?";
             case "throwAsk":
                 return approach.role === "hoh"
                     ? `I'm in trouble if I don't win ${HOH}. Throw the comp for me? I'll owe you: you're safe if I win.`
@@ -1697,10 +1752,41 @@ export abstract class ControllerSocial extends ControllerComps {
                         : "small";
                 return friendly(topic);
             }
+            case "askPower": {
+                // a holder tells someone close the truth; anyone else gets a dodge or a lie (a lie can come out)
+                const slot = this.powers.slots.find((sl) => sl.holderId === botId && !sl.used && HOLDABLE.includes(sl.id));
+                const roll = hash01(`${s.seed}:${gs.phase}:${botId}:${actor.id}:power`);
+                if (!slot) {
+                    botSays(line(roll < 0.15 ? "powerCoy" : "powerNo"));
+                    return finish();
+                }
+                const info = POWERS[slot.id];
+                const close = this.allyIds(actor.id).includes(botId) || hasFinal2(this.ledger, botId, actor.id) || partnerOf(this.showmances, botId) === actor.id;
+                const truth = Math.min(0.92, (0.05 + 0.6 * Math.max(0, bot.relationships[actor.id] ?? 0) + (close ? 0.3 : 0)) * (0.5 + trustOf(this.ledger, botId, actor.id)));
+                if (roll < truth) {
+                    botSays(line("powerYes", `${info.emoji} ${info.name}`));
+                    add("note", `${bot.name} trusted you with their secret. It's in your notes on them.`);
+                    this.noteIntel(actor.id, botId, `🤫 Told you they hold the ${info.emoji} ${info.name} (week ${gs.phase}).`);
+                } else if (roll < truth + 0.3) botSays(line("powerCoy"));
+                else {
+                    botSays(line("powerNo"));
+                    this.recordPowerTalk(botId, actor.id, false);
+                }
+                return finish();
+            }
             default:
                 botSays(line(intent.question ? "dodge" : "listen"));
                 return finish();
         }
+    }
+
+    // What `fromId` told `toId` about having a secret power, once a week.
+    protected recordPowerTalk(fromId: number, toId: number, saidYes: boolean) {
+        const s = this.state;
+        const week = this.gameState.phase;
+        const talk = (s.powerTalk = s.powerTalk || []);
+        if (talk.some((t) => t.fromId === fromId && t.toId === toId && t.week === week)) return;
+        talk.push({ fromId, toId, week, saidYes });
     }
 
     // Read by the screens, so it changes nothing (see approachesFor).

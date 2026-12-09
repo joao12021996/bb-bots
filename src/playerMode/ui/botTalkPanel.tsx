@@ -1,7 +1,8 @@
 import React from "react";
 import { nonEvictedHouseguests } from "../../model";
 import { PlayerModeController, Step } from "../playerModeController";
-import { TALK_MAX_LENGTH, TALK_SUGGESTIONS } from "../social/botTalk";
+import { POWER_QUESTION, TALK_MAX_LENGTH, TALK_SUGGESTIONS } from "../social/botTalk";
+import { HOLDABLE } from "../social/powers";
 import { RUMOURS } from "../social/drama";
 import { PITCH_REASONS, PitchReason, reasonLine } from "../social/pitch";
 import { hasFinal2 } from "../social/promises";
@@ -65,6 +66,8 @@ export function BotTalkPanel(props: {
         (nomineeIds.includes(me.id) || me.id === hohId);
     const iAmNominee = nomineeIds.includes(me.id);
     const iAmHoh = me.id === hohId;
+    // once the house knows somebody got a secret power, you can ask who
+    const powerOut = controller.powers.slots.some((sl) => HOLDABLE.includes(sl.id) && sl.holderId !== undefined && !sl.used);
     // turned down by the veto holder: one chance to sweeten it
     const week = controller.state.week;
     const canSweeten =
@@ -508,6 +511,8 @@ export function BotTalkPanel(props: {
                                                 ? "👍 They'll stay the same"
                                                 : a.kind === "throwAsk"
                                                 ? "🏳️ I'll throw it"
+                                                : a.kind === "powerAsk"
+                                                ? "🤫 Yes, it's me"
                                                 : "🤝 Accept"}
                                     </button>
                                     <button
@@ -523,6 +528,8 @@ export function BotTalkPanel(props: {
                                                 ? "Can't promise"
                                                 : a.kind === "throwAsk"
                                                 ? "Playing to win"
+                                                : a.kind === "powerAsk"
+                                                ? "Not me"
                                                 : "Decline"}
                                     </button>
                                     {a.kind === "vetoPlea" && (
@@ -562,7 +569,7 @@ export function BotTalkPanel(props: {
             </div>
             {canTalk && (
                 <div className="bbb-talk-chips" aria-label="Questions">
-                    {[...TALK_SUGGESTIONS, ...joinable.map((a) => `Want to join ${a.name}?`)].map((t) => (
+                    {[...TALK_SUGGESTIONS, ...(powerOut ? [POWER_QUESTION] : []), ...joinable.map((a) => `Want to join ${a.name}?`)].map((t) => (
                         <button key={t} type="button" className={chip(/alliance|join/i.test(t) ? "warning" : "light")} onClick={() => send(t)}>
                             {t}
                         </button>

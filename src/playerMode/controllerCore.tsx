@@ -57,6 +57,8 @@ export abstract class ControllerCore {
     protected abstract jury(): void;
     protected abstract lateness(): number;
     public abstract get ledger(): Ledger;
+    // a secret power played in the open: anyone its holder told "no power" finds out (see ControllerSocial)
+    protected abstract exposePowerLies(holderId: number): void;
     protected abstract mergeTwinAlliances(): void;
     protected abstract nominations(): void;
     protected abstract pawnTalk(): void;
@@ -823,6 +825,7 @@ export abstract class ControllerCore {
         const holder = this.player(slot.holderId!);
         const play = () => {
             slot.used = true;
+            this.exposePowerLies(holder.id);
             const note = `🛡️ ${holder.name} played ${POWERS.immunity.name} and is off the block!`;
             this.logMove("move", holder.id, undefined, `${holder.name} played ${POWERS.immunity.name} to escape the block`, 2);
             this.feedPush(note);
@@ -966,6 +969,7 @@ export abstract class ControllerCore {
         const candidates = nonEvictedHouseguests(s.gameState).filter((hg) => hg.id !== s.week.hohId && hg.id !== holder.id);
         const apply = (ids: number[]) => {
             slot.used = true;
+            this.exposePowerLies(holder.id);
             this.setNominees(ids, true);
             s.week.overthrowBy = holder.id;
             s.week.nominators = {};

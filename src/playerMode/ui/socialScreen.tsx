@@ -189,6 +189,22 @@ function ApproachCard(props: {
                 </button>
             </>
         );
+    } else if (approach.kind === "powerAsk") {
+        text = (
+            <>
+                <b>{from.name}</b> pulled you aside: "{controller.approachText(approach)}"
+            </>
+        );
+        buttons = (
+            <>
+                <button type="button" className="button is-small is-warning" onClick={() => props.onAnswer(true)}>
+                    🤫 Yes, it's me
+                </button>
+                <button type="button" className="button is-small is-light" onClick={() => props.onAnswer(false)}>
+                    Not me
+                </button>
+            </>
+        );
     } else {
         const existing = approach.allianceId !== undefined ? controller.book.alliances.find((a) => a.id === approach.allianceId) : undefined;
         const others = existing ? existing.memberIds.filter((m) => m !== from.id).map((m) => controller.player(m).name) : [];

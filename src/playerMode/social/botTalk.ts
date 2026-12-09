@@ -24,6 +24,7 @@ export type TalkIntent =
     | { kind: "askTarget" }
     | { kind: "askVote" }
     | { kind: "askFeeling" }
+    | { kind: "askPower" }
     | { kind: "askOpinion"; aboutId: number }
     | { kind: "askAllies" }
     | { kind: "final2" }
@@ -126,6 +127,12 @@ export function readMessage(text: string, aboutIds: number[], ctx: { iAmHoh: boo
         return { kind: "askOpinion", aboutId: about };
     }
 
+    if (
+        /\b(secret )?powers?\b|advantage|hidden immunity|overthrow|ghost swap|extra vote|nullifier/.test(t) &&
+        /\b(you|u|your|ur)\b/.test(t) &&
+        !/\bpower of veto\b|\bveto\b/.test(t)
+    )
+        return { kind: "askPower" };
     if (/\bvot(e|es|ing)\b/.test(t) && /\b(who|which|how|what)\b/.test(t) && !/\b(me|my)\b.*\bvote/.test(t)) return { kind: "askVote" };
     if (
         /\bwho\b.{0,30}\b(target|nominat|put(ting)? up|going after|gunning|want (out|gone|evicted)|backdoor|after|coming for|send home|go home|leave|evict)/.test(t) ||
@@ -199,6 +206,9 @@ export type Reply =
     | "feelEnemy"
     | "feelBonded"
     | "feelBondedWary"
+    | "powerYes"
+    | "powerNo"
+    | "powerCoy"
     | "opLove"
     | "opLike"
     | "opMeh"
@@ -266,6 +276,9 @@ const GENERIC: { [r in Reply]: string[] } = {
     feelEnemy: ["You know exactly where we stand.", "Don't pretend we're friends.", "No. We're not good."],
     feelBonded: ["We've got a deal, don't we? I'm sticking to it.", "We're in this together. That hasn't changed.", "Yeah. We made a deal, and it stands."],
     feelBondedWary: ["We have a deal. I'm holding you to it.", "We're in a deal, so... we're good. Right?", "As long as our deal still stands, we're fine."],
+    powerYes: ["Between us? Yes. {name}. Don't tell a soul.", "Okay... yes. {name}. You're the only one who knows.", "I trust you, so yes: {name}."],
+    powerNo: ["No. I wish I did.", "Nope. Nothing. Do you?", "Me? No. I'd have used it by now."],
+    powerCoy: ["Wouldn't you like to know?", "Ha. If I did, would I tell you?", "Let's just say I'm not worried."],
     opLove: ["{name}? I love them. Don't come for {name}.", "{name} is my person in here."],
     opLike: ["{name}'s cool. I like them.", "I get along with {name}."],
     opMeh: ["{name}? I don't really know them.", "No strong feelings about {name}.", "{name} is... fine?"],
@@ -489,6 +502,9 @@ export function feelingReply(v: number, bonded: boolean = false): Reply {
     if (v > -0.6) return "feelWary";
     return "feelEnemy";
 }
+
+// Asked in a season with secret powers in it (see the talk panel).
+export const POWER_QUESTION = "Do you have a secret power?";
 
 // Questions players can tap instead of typing.
 // Questions to pick from in the talk box (each one reads as what it says: see readMessage).

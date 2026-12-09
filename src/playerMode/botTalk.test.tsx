@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { newPlayerSave, PlayerModeController, Prompt, Step } from "./playerModeController";
-import { feelingReply, mentionsIn, readMessage, TALK_SUGGESTIONS, TALKS_MIN, TALKS_PER_BLOCK, talkLine, talkPatience } from "./social/botTalk";
+import { feelingReply, mentionsIn, POWER_QUESTION, readMessage, TALK_SUGGESTIONS, TALKS_MIN, TALKS_PER_BLOCK, talkLine, talkPatience } from "./social/botTalk";
 import { answer, newGame } from "./testing";
 import { nonEvictedHouseguests } from "../model";
 import { BotTalkPanel } from "./ui/botTalkPanel";
@@ -25,6 +25,13 @@ describe("reading what players say to bots", () => {
         const kinds = TALK_SUGGESTIONS.map((t) => read(t).kind);
         expect(kinds).not.toContain("unknown");
         expect(kinds).toEqual(expect.arrayContaining(["howAreYou", "askFeeling", "askAllies", "askTarget", "askVote", "alliance", "final2", "small"]));
+    });
+
+    it("understands asking about a secret power, and doesn't mistake the veto for one", () => {
+        expect(read(POWER_QUESTION).kind).toBe("askPower");
+        expect(read("be honest, do u have an advantage?").kind).toBe("askPower");
+        expect(read("did you get the hidden immunity?").kind).toBe("askPower");
+        expect(read("are you going to use the power of veto?").kind).not.toBe("askPower");
     });
 
     it("understands questions, offers and small talk", () => {

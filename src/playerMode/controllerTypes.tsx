@@ -194,6 +194,9 @@ export interface PlayerSave {
     compAt?: string;
     // the diary room: what houseguests said about each week, revealed when the season ends
     diary?: DiaryEntry[];
+    // "do you have a secret power?": what each houseguest told whoever asked (`saidYes`), so a lie comes out if the
+    // power's played in the open (see exposePowerLies)
+    powerTalk?: { fromId: number; toId: number; week: number; saidYes: boolean; exposed?: boolean }[];
     // every comp played, for the season's story: who placed where (best first) and their scores
     compLog?: { week: number; title: string; comp: string; order: number[]; scores: { [id: number]: number } }[];
     // players' conversations with bots, in their own words (see talkToBot): per player, per houseguest

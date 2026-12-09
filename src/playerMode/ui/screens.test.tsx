@@ -523,6 +523,63 @@ describe("player mode screens", () => {
         expect(status(3)).toBe("broken");
     });
 
+    it("secret powers: ask a bot if it has one (a close ally tells you, others dodge or lie), and a lie comes out when it's played", () => {
+        const { trustOf } = require("../social/promises");
+        const run = (seed: number, holder: number, rel: number) => {
+            const controller = controllerAtSocial();
+            controller.state.seed = seed;
+            controller.state.powers = { enabled: ["immunity"], slots: [{ id: "immunity", week: 1, holderId: holder }] };
+            controller.player(holder).relationships[0] = rel;
+            controller.player(0).relationships[holder] = rel;
+            const talk = controller.talkToBot(holder, "Do you have a secret power?")!;
+            const notes = ((controller.state.dossier || {})[0] || {})[holder] || [];
+            return { controller, said: talk.lines[1].text, told: notes.some((n: any) => /Hidden Immunity|🛡️/.test(JSON.stringify(n))) };
+        };
+        let allyTold = 0;
+        let strangerTold = 0;
+        let lies = 0;
+        for (let seed = 1; seed <= 16; seed++) {
+            if (run(seed, 1, 0.6).told) allyTold++; // HG1 is in The Vault with the player
+            const stranger = run(seed, 4, -0.2);
+            if (stranger.told) strangerTold++;
+            const lie = (stranger.controller.state.powerTalk || []).find((t) => t.fromId === 4 && t.toId === 0 && !t.saidYes);
+            if (lie) {
+                lies++;
+                // played in the open: the player hears it was a lie, and it goes in their notes
+                (stranger.controller as any).exposePowerLies(4);
+                expect(stranger.controller.state.news[0].join(" ")).toContain("They lied");
+                expect(lie.exposed).toBe(true);
+            }
+        }
+        expect(allyTold).toBeGreaterThan(7); // about 70% at this closeness
+        expect(strangerTold).toBeLessThan(allyTold);
+        expect(lies).toBeGreaterThan(0);
+        // nobody holds one: a straight no (or a coy dodge), and nothing to note
+        expect(run(3, 5, 0).told).toBe(false);
+
+        // a bot asks the player, who holds it and says no: once it's played in the open, that bot trusts them less
+        let asked: PlayerModeController | null = null;
+        for (let seed = 1; seed <= 40 && !asked; seed++) {
+            const c = controllerAtSocial();
+            c.state.seed = seed;
+            c.state.powers = { enabled: ["immunity"], slots: [{ id: "immunity", week: 1, holderId: 0 }] };
+            const asks = (c as any).powerAsks(0);
+            if (asks.length > 0) {
+                c.state.approaches[0] = asks;
+                asked = c;
+            }
+        }
+        expect(asked).not.toBeNull();
+        const c = asked!;
+        const botId = c.state.approaches[0][0].fromId;
+        expect(c.respondApproach(0, false)!.text).toContain("It is.");
+        const before = trustOf(c.ledger, botId, 0);
+        (c as any).exposePowerLies(0);
+        expect(trustOf(c.ledger, botId, 0)).toBeLessThan(before);
+        // asked again the same week: no
+        expect((c as any).powerAsks(0)).toEqual([]);
+    });
+
     it("a veto holder can bargain: a deal trades the veto for a favour, and no deal leaves them free (and stings)", () => {
         const setup = (seed: number) => {
             const controller = controllerAtSocial();
