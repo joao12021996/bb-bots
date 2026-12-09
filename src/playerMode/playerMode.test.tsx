@@ -1039,11 +1039,12 @@ describe("HoH room one-on-ones", () => {
 
     it("asking someone to vote out a nominee: a friend usually goes along (a promise), never against someone they're close to", () => {
         const { promisedVotes } = require("./social/promises");
-        const tally = (friendly: number, likesTarget: number) => {
+        const tally = (friendly: number, likesTarget: number, ownTarget = false) => {
             let yes = 0;
             for (let seed = 0; seed < 60; seed++) {
                 const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
                 const ledger = emptyLedger();
+                getById(gs, 1).hitList = ownTarget ? [5, 6].map((id) => ({ id, value: id, name: "" })) : [];
                 getById(gs, 1).relationships[0] = friendly;
                 getById(gs, 0).relationships[1] = friendly;
                 getById(gs, 1).relationships[5] = likesTarget;
@@ -1061,6 +1062,9 @@ describe("HoH room one-on-ones", () => {
         expect(tally(0.7, -0.3)).toBeGreaterThan(25);
         expect(tally(0.7, 0.7)).toBe(0);
         expect(tally(-0.5, 0)).toBeLessThan(tally(0.7, 0));
+        // asked to vote out the one they're already after (say, the one they pitched): almost always yes
+        expect(tally(0, 0, true)).toBeGreaterThan(45);
+        expect(tally(-0.5, 0, true)).toBeGreaterThan(tally(-0.5, 0));
         // and bots come round asking players to vote with them
         let asks = 0;
         for (let seed = 0; seed < 30; seed++) {
@@ -2105,11 +2109,14 @@ describe("no do-overs: reloading in the middle of a comp", () => {
     });
 
     it("keeps a finished score, and the comp that was picked", () => {
+        // a comp that hands in its score as is (some, like guess the number, settle what's handed in into placings)
+        rng().seed(1);
         const controller = new PlayerModeController(newPlayerSave(newGame(8), [2]));
         let prompt: Prompt | null = null;
         controller.prompt$.subscribe((p) => (prompt = p));
         controller.start();
         const play = startComp(controller, () => prompt);
+        expect(play.comp.settle).toBeUndefined();
         play.onScore(7);
         const restored = migrateSave(deserialize<any>(serialize(controller.state)))!;
         const resumed = new PlayerModeController(restored);

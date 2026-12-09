@@ -240,7 +240,8 @@ export type DealApproach =
 
 // "Vote out X with me": a bot weighs it up. It goes along with someone it likes and trusts, an ally most of all,
 // and more easily if it didn't like X anyway; never against someone it's close to. A yes is a promise (a vote
-// pledge not to vote out the other nominees), kept as often as the bot keeps its word.
+// pledge not to vote out the other nominees), kept as often as the bot keeps its word. A bot asked to vote out its
+// own target (say, the one it pitched to you) nearly always says yes.
 export function askForVote(gs: MutableGameState, ledger: Ledger, actorId: number, botId: number, targetId: number, nomineeIds: number[], week: number, ally: boolean): SocialOutcome {
     const bot = getById(gs, botId);
     const actor = getById(gs, actorId);
@@ -249,14 +250,26 @@ export function askForVote(gs: MutableGameState, ledger: Ledger, actorId: number
     const others = nomineeIds.filter((id) => id !== targetId);
     // how much it already leans against the target, compared with the other nominees
     const lean = Math.min(...others.map((id) => bot.relationships[id])) - bot.relationships[targetId];
-    const p = clamp((0.25 + 0.5 * bot.relationships[actorId] + (ally ? 0.2 : 0) + 0.5 * lean) * socialFactor(actor) * belief(ledger, botId, actorId), 0.05, 0.9);
-    if (bot.relationships[targetId] > 0.5 || rand() >= p) {
+    // already their own target (it's who their hit list, which decides their vote, puts first of the nominees): they've
+    // no reason to refuse, only to keep it from someone they don't trust
+    const rank = (id: number) => {
+        const i = bot.hitList.findIndex((e) => e.id === id);
+        return i < 0 ? Infinity : i;
+    };
+    const theirTarget = bot.hitList.length > 0 && others.every((id) => rank(targetId) < rank(id));
+    const p = theirTarget
+        ? clamp((0.85 + 0.3 * bot.relationships[actorId] + (ally ? 0.1 : 0)) * belief(ledger, botId, actorId), 0.5, 0.97)
+        : clamp((0.25 + 0.5 * bot.relationships[actorId] + (ally ? 0.2 : 0) + 0.5 * lean) * socialFactor(actor) * belief(ledger, botId, actorId), 0.05, 0.9);
+    if ((!theirTarget && bot.relationships[targetId] > 0.5) || rand() >= p) {
         shiftRelationship(gs, actorId, botId, -0.02);
         return { text: `${bot.name} wouldn't say how they're voting.`, good: false };
     }
     others.forEach((id) => pledge(ledger, "vote", botId, id, week));
     shiftRelationship(gs, actorId, botId, 0.03);
-    return { text: `${bot.name} is with you: they'll vote out ${target.name}.`, good: true };
+    return {
+        text: theirTarget ? `${bot.name} was already going after ${target.name}: you've got their vote.` : `${bot.name} is with you: they'll vote out ${target.name}.`,
+        good: true,
+    };
 }
 
 // Just saved with the veto, a houseguest is asked for a favour on the spot: safety next week (if they win HoH), a
