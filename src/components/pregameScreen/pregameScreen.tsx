@@ -94,7 +94,13 @@ export class PregameScreen extends React.Component<PregameScreenProps, PregameSc
                     </button>
                 </div>
                 <RejoinBanner />
-                <DailyCard onPlay={(name, imageURL) => startDaily(name, imageURL)} onResume={(id) => resumeSavedSeason(id)} />
+                <DailyCard
+                    onPlay={(name, imageURL) => startDaily(name, imageURL)}
+                    onResume={(id) => resumeSavedSeason(id)}
+                    onReview={(season) =>
+                        pushToMainContentStream(<SeasonReplay season={season} doneLabel="← Back" onDone={() => dealNewCast()} />, Screens.Ingame)
+                    }
+                />
                 <div className="bbb-modes">
                     <div className="bbb-mode-card">
                         <h3>📺 {t("Watch the bots")}</h3>

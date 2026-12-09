@@ -44,6 +44,7 @@ export interface DailyResult {
     juryVotesFor: number;
     juryVotesTotal: number;
     weeks: number; // evictions survived
+    season?: string; // the season itself, as a link code (see seasonShare.ts), to watch back or read as a story
 }
 
 interface DailyBook {
@@ -52,6 +53,7 @@ interface DailyBook {
 
 const KEY = "daily";
 const MAX_DAYS = 400;
+const SEASON_DAYS = 14; // finished seasons are kept this long (a season is a few kilobytes)
 
 export function loadDaily(): DailyBook {
     const book = loadPref<DailyBook>(KEY, { results: {} });
@@ -69,6 +71,7 @@ export function recordDaily(result: DailyResult): boolean {
     book.results[result.key] = result;
     const days = Object.keys(book.results).sort();
     days.slice(0, Math.max(0, days.length - MAX_DAYS)).forEach((d) => delete book.results[d]);
+    days.slice(0, Math.max(0, days.length - SEASON_DAYS)).forEach((d) => delete book.results[d].season);
     savePref(KEY, book);
     return true;
 }

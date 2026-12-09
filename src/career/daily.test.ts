@@ -30,6 +30,14 @@ describe("the daily season", () => {
         expect(dailyResult("2026-11-15")).toBeUndefined();
     });
 
+    it("keeps the finished season to review for two weeks; the result itself stays", () => {
+        for (let d = 1; d <= 20; d++) recordDaily(result(`2026-11-${String(d).padStart(2, "0")}`, { season: `S1code${d}` }));
+        expect(dailyResult("2026-11-20")!.season).toBe("S1code20");
+        expect(dailyResult("2026-11-07")!.season).toBe("S1code7");
+        expect(dailyResult("2026-11-06")!.season).toBeUndefined();
+        expect(dailyResult("2026-11-01")!.placement).toBe(4);
+    });
+
     it("a streak runs through yesterday, and ends after a missed day", () => {
         const results: { [k: string]: DailyResult } = {};
         ["2026-11-10", "2026-11-12", "2026-11-13", "2026-11-14"].forEach((k) => (results[k] = result(k)));

@@ -57,7 +57,7 @@ import { MEMORY_DUEL_ID } from "./comps/memoryDuel";
 import { DAY_PART, dayLabel, dayOf, totalWeeks } from "./days";
 import { ALL_POWERS, botExtraVote, botNullify, PowerId, POWERS, schedulePowers, surprisePowers } from "./social/powers";
 import { recordDaily } from "../career/daily";
-import { SeasonStoryData, SharedSeason } from "../career/seasonShare";
+import { encodeSeason, SeasonStoryData, SharedSeason } from "../career/seasonShare";
 import { ShareSeasonLink } from "../career/seasonShareButton";
 import { CreateStoryButton } from "../career/seasonStoryView";
 import { DailyCard } from "./ui/dailyCard";
@@ -2406,6 +2406,7 @@ export class PlayerModeController extends ControllerHouse {
                 juryVotesFor: m.juryVotesFor,
                 juryVotesTotal: m.juryVotesTotal,
                 weeks: m.castSize - m.placement,
+                season: encodeSeason(shared),
             });
             countOnce(String(this.state.seed), "daily:end", counterName("daily:place", m.placement));
         }

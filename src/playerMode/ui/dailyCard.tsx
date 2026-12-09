@@ -6,6 +6,7 @@ import { listSaves } from "../save/serialize";
 import { t } from "../../i18n/i18n";
 import { cartoonFor } from "../../cartoon/cartoon";
 import { FaceEditor } from "./faceEditor";
+import { decodeSeason, SharedSeason } from "../../career/seasonShare";
 
 function untilNext(ms: number): string {
     const minutes = Math.ceil(ms / 60000);
@@ -16,7 +17,12 @@ function untilNext(ms: number): string {
 
 // The daily season: today's, to play or to pick back up; or today's result, to share.
 // `onPlay` and `onResume` are wired by the start screen (left out at the end of a season: there's only a result).
-export function DailyCard(props: { onPlay?: (name: string, imageURL?: string) => void; onResume?: (id: string) => void }): JSX.Element | null {
+// `onReview`: watch the finished season back (and read its story), from the start screen.
+export function DailyCard(props: {
+    onPlay?: (name: string, imageURL?: string) => void;
+    onResume?: (id: string) => void;
+    onReview?: (season: SharedSeason) => void;
+}): JSX.Element | null {
     const key = dailyKey();
     const [name, setName] = React.useState(() => loadPref<string>("dailyName", ""));
     // your avatar: one you made (kept for next time), or the one your name gives you
@@ -30,6 +36,7 @@ export function DailyCard(props: { onPlay?: (name: string, imageURL?: string) =>
         return () => clearInterval(timer);
     }, []);
     const result = dailyResult(key);
+    const season = React.useMemo(() => (result && result.season ? decodeSeason(result.season) : null), [result && result.season]); // eslint-disable-line react-hooks/exhaustive-deps
     const streak = dailyStreak(key);
     const best = dailyBest();
     // today's season, still going on this device
@@ -69,6 +76,11 @@ export function DailyCard(props: { onPlay?: (name: string, imageURL?: string) =>
                         <button type="button" className="button is-warning" onClick={share}>
                             {copied ? `✅ ${t("Copied")}` : `📤 ${t("Share your result")}`}
                         </button>
+                        {season && props.onReview && (
+                            <button type="button" className="button is-light" onClick={() => props.onReview!(season)}>
+                                🎬 {t("Review the game")}
+                            </button>
+                        )}
                         <small className="bbb-subtle">
                             {t("Next season in {time}", { time: untilNext(msUntilNextDaily()) })}
                             {best.played > 1 && ` · ${t("{n} played", { n: best.played })} · ${t("{n} won", { n: best.wins })}`}

@@ -7,7 +7,8 @@ import { HOH, LAST_CHANCE, VETO } from "../playerMode/terms";
 
 // A shared season, played back: the house, then one week at a time (who won what, who went up, how the vote
 // went, who left), then the finale and the jury's vote. Opened from a `?season=` link.
-export function SeasonReplay(props: { season: SharedSeason; onDone?: () => void; story?: boolean }): JSX.Element {
+// `doneLabel`: what the button that leaves says (by default, an invitation to play).
+export function SeasonReplay(props: { season: SharedSeason; onDone?: () => void; story?: boolean; doneLabel?: string }): JSX.Element {
     const { season } = props;
     const last = season.weeks.length; // the finale's step
     const [step, setStep] = React.useState(-1); // -1: the cast, before anything happens
@@ -150,7 +151,7 @@ export function SeasonReplay(props: { season: SharedSeason; onDone?: () => void;
                 {props.onDone && (
                     <p style={{ textAlign: "center" }}>
                         <button type="button" className="button is-success" onClick={props.onDone}>
-                            🎮 Play a season of your own
+                            {props.doneLabel || "🎮 Play a season of your own"}
                         </button>
                     </p>
                 )}
