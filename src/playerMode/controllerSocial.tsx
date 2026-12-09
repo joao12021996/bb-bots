@@ -1525,7 +1525,7 @@ export abstract class ControllerSocial extends ControllerComps {
                 return finish();
             }
             case "askFeeling":
-                botSays(line(feelingReply(this.feelingOf(actor.id, botId))));
+                botSays(line(feelingReply(this.feelingOf(actor.id, botId), hasFinal2(this.ledger, botId, actor.id) || this.allyIds(actor.id).includes(botId))));
                 this.noteRead(actor.id, botId);
                 return finish();
             case "askOpinion": {

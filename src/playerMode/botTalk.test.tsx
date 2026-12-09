@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { newPlayerSave, PlayerModeController, Prompt, Step } from "./playerModeController";
-import { mentionsIn, readMessage, TALK_SUGGESTIONS, TALKS_MIN, TALKS_PER_BLOCK, talkLine, talkPatience } from "./social/botTalk";
+import { feelingReply, mentionsIn, readMessage, TALK_SUGGESTIONS, TALKS_MIN, TALKS_PER_BLOCK, talkLine, talkPatience } from "./social/botTalk";
 import { answer, newGame } from "./testing";
 import { nonEvictedHouseguests } from "../model";
 import { BotTalkPanel } from "./ui/botTalkPanel";
@@ -73,6 +73,14 @@ describe("reading what players say to bots", () => {
         expect(talkPatience(1, 1, 1)).toBe(TALKS_PER_BLOCK);
         // it varies: a busy friend can have less time than a curious enemy
         expect(talkPatience(1, 1, 0)).toBeLessThan(talkPatience(-1, 1, 1));
+    });
+
+    it("a bot with a final two or an alliance with you never acts like you're strangers", () => {
+        expect(feelingReply(0)).toBe("feelNeutral");
+        expect(feelingReply(0, true)).toBe("feelBonded");
+        expect(feelingReply(-0.4, true)).toBe("feelBondedWary");
+        expect(feelingReply(0.7, true)).toBe("feelClose");
+        expect(feelingReply(-0.8, true)).toBe("feelEnemy");
     });
 
     it("answers in the bot's own voice, the same way every time", () => {

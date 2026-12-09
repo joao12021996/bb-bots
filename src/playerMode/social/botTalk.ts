@@ -197,6 +197,8 @@ export type Reply =
     | "feelNeutral"
     | "feelWary"
     | "feelEnemy"
+    | "feelBonded"
+    | "feelBondedWary"
     | "opLove"
     | "opLike"
     | "opMeh"
@@ -262,6 +264,8 @@ const GENERIC: { [r in Reply]: string[] } = {
     feelNeutral: ["We're fine, I guess? We don't talk that much.", "I don't know you that well yet, honestly.", "We're okay."],
     feelWary: ["Honestly? I'm not sure about you.", "I've heard some things. We'll see.", "I don't know if I trust you yet."],
     feelEnemy: ["You know exactly where we stand.", "Don't pretend we're friends.", "No. We're not good."],
+    feelBonded: ["We've got a deal, don't we? I'm sticking to it.", "We're in this together. That hasn't changed.", "Yeah. We made a deal, and it stands."],
+    feelBondedWary: ["We have a deal. I'm holding you to it.", "We're in a deal, so... we're good. Right?", "As long as our deal still stands, we're fine."],
     opLove: ["{name}? I love them. Don't come for {name}.", "{name} is my person in here."],
     opLike: ["{name}'s cool. I like them.", "I get along with {name}."],
     opMeh: ["{name}? I don't really know them.", "No strong feelings about {name}.", "{name} is... fine?"],
@@ -476,7 +480,9 @@ export function opinionReply(v: number): Reply {
     return "opHate";
 }
 
-export function feelingReply(v: number): Reply {
+// `bonded`: a final two or an alliance between them. Whatever they feel, they won't act like strangers.
+export function feelingReply(v: number, bonded: boolean = false): Reply {
+    if (bonded && v > -0.6 && v <= 0.25) return v > -0.25 ? "feelBonded" : "feelBondedWary";
     if (v > 0.6) return "feelClose";
     if (v > 0.25) return "feelFriendly";
     if (v > -0.25) return "feelNeutral";
