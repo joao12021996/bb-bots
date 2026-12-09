@@ -71,6 +71,12 @@ export interface WeekProgress {
     vetoCases?: { [playerId: number]: boolean }; // players who made their case to a bot veto holder: did it work
     vetoAsks?: { [playerId: number]: number }; // players who asked a bot veto holder to save someone else, and won them over
     vetoKeeps?: number[]; // players (not the HoH or a nominee) who talked a bot veto holder into not using it
+    // veto deals: `byId` promised the veto holder `trade` for their word that they'd save `savedId` (null: not use
+    // it). If the holder breaks their word, the trade (`pledgeIds`) is off.
+    vetoDeals?: { povId: number; byId: number; trade: "safety" | "final2"; savedId: number | null; pledgeIds: number[] }[];
+    vetoNoDeal?: number[]; // bots who came to a player veto holder and got no deal
+    vetoCaseAsks?: { [playerId: number]: { targetId?: number; keep?: boolean } }; // what each player asked a bot veto holder
+    vetoOffers?: { [playerId: number]: "safety" | "final2" }; // players who sweetened their ask to a bot veto holder
     mergeTries?: string[]; // pairs of alliances ("id:id") a player has asked to merge this week
     inviteOk?: { [allianceId: number]: number[] }; // who each alliance agreed (at a meeting) can be invited this week
     inviteAsked?: string[]; // "allianceId:candidateId": already put to the alliance this week

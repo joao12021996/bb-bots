@@ -29,7 +29,7 @@ export type DealAction =
     | { kind: "rumour"; botId: number; targetId: number; rumour: "coming" | "secretAlliance" | "trashTalk" }
     // to the veto holder: a nominee, "use it on me"; the HoH, "don't use it"; anyone else, "use it on `targetId`",
     // or (`keep`) "don't use it"
-    | { kind: "vetoCase"; botId: number; targetId?: number; keep?: boolean }
+    | { kind: "vetoCase"; botId: number; targetId?: number; keep?: boolean; offer?: "safety" | "final2" } // offer: sweetening a turned-down ask
     // the endgame (see endgame.ts): a three-way pact with `botId` and `targetId`; making your case to a future juror
     | { kind: "final3"; botId: number; targetId: number }
     | { kind: "juryCase"; botId: number };

@@ -65,6 +65,13 @@ export function BotTalkPanel(props: {
         (nomineeIds.includes(me.id) || me.id === hohId);
     const iAmNominee = nomineeIds.includes(me.id);
     const iAmHoh = me.id === hohId;
+    // turned down by the veto holder: one chance to sweeten it
+    const week = controller.state.week;
+    const canSweeten =
+        step === Step.SocialVeto &&
+        botId === week.povId &&
+        (week.vetoCases || {})[me.id] === false &&
+        !(week.vetoOffers || {})[me.id];
     // anyone else can ask the veto holder to use it on one of the nominees
     const vetoFor =
         step === Step.SocialVeto && botId === controller.state.week.povId && !nomineeIds.includes(botId) && !iAmNominee && !iAmHoh
@@ -100,8 +107,8 @@ export function BotTalkPanel(props: {
             `${bus ? `Vote out ${name(targetId)}, not me.` : `We should go after ${name(targetId)}.`} ${reasonLine(reason, name(targetId))}`,
             { kind: "pitch", botId, targetId, reason },
         );
-    const answer = (index: number, accept: boolean) =>
-        whenDone(controller.respondApproach(index, accept), (o) => done(o ? { outcome: o } : null));
+    const answer = (index: number, accept: boolean, trade?: "safety" | "final2") =>
+        whenDone(controller.respondApproach(index, accept, trade), (o) => done(o ? { outcome: o } : null));
     const sides = (index: number, side: "a" | "b" | null) =>
         whenDone(controller.respondSides(index, side), (o) => done(o ? { outcome: o } : null));
 
@@ -325,6 +332,26 @@ export function BotTalkPanel(props: {
                         🏅 Ask them not to use the veto
                     </button>
                 )}
+                {canSweeten && !iAmHoh && (
+                    <button
+                        type="button"
+                        className={chip("info")}
+                        title="Sweeten your ask: if you win HoH next week, they're safe. Break it, and they'll know."
+                        onClick={() => doAction("What if I keep you safe next week, if I win HoH?", { kind: "vetoCase", botId, offer: "safety" })}
+                    >
+                        🛡️ Offer safety next week for it
+                    </button>
+                )}
+                {canSweeten && !hasFinal2(controller.ledger, me.id, botId) && (
+                    <button
+                        type="button"
+                        className={chip("info")}
+                        title="Sweeten your ask: the two of you, to the end. Break it, and they'll know."
+                        onClick={() => doAction("What if I take you to the final two?", { kind: "vetoCase", botId, offer: "final2" })}
+                    >
+                        🤝 Offer a final two for it
+                    </button>
+                )}
                 {throwRole && !(throwRole === "veto" && nomineeIds.includes(botId)) && (
                     <button
                         type="button"
@@ -498,6 +525,26 @@ export function BotTalkPanel(props: {
                                                 ? "Playing to win"
                                                 : "Decline"}
                                     </button>
+                                    {a.kind === "vetoPlea" && (
+                                        <button
+                                            type="button"
+                                            className={chip("info")}
+                                            title={`What's in it for you? If ${bot.name} says no, there's no deal, and you can do as you please.`}
+                                            onClick={() => answer(index, true, "safety")}
+                                        >
+                                            🛡️ If I'm safe next week
+                                        </button>
+                                    )}
+                                    {(a.kind === "vetoPlea" || a.kind === "vetoKeep") && !hasFinal2(controller.ledger, me.id, bot.id) && (
+                                        <button
+                                            type="button"
+                                            className={chip("info")}
+                                            title={`What's in it for you? If ${bot.name} says no, there's no deal, and you can do as you please.`}
+                                            onClick={() => answer(index, true, "final2")}
+                                        >
+                                            🤝 For a final two
+                                        </button>
+                                    )}
                                 </>
                             )}
                         </div>

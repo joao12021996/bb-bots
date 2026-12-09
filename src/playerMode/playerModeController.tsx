@@ -28,7 +28,7 @@ import { seededRand } from "./comps/random";
 import { botVetoPick, compRecord, DrawEvent, drawLine } from "./comps/vetoDraw";
 import { shiftRelationship, SocialMemory } from "./social/socialActions";
 import { aliveMembers, botNominate, botSuggestion, botVeto, betrayedAfterLeaving, emptyBook, holdMeeting, pruneAlliances, walkedOutOn } from "./social/alliances";
-import { askVetoFavour, VetoFavour } from "./social/campaign";
+import { askVetoFavour, tradeText, VetoFavour, vetoSnub } from "./social/campaign";
 import {
     answerVisitor,
     Deal,
@@ -1341,7 +1341,9 @@ export class PlayerModeController extends ControllerHouse {
                             });
                         const saved = ids.length > 0 && ids[0] !== pov.id ? this.player(ids[0]) : null;
                         // saving a bot: ask them for a favour on the spot
-                        if (!saved || this.isHuman(saved)) return speech();
+                        // a deal made beforehand already settled what they owe
+                        if (!saved || this.isHuman(saved) || (s.week.vetoDeals || []).some((d) => d.povId === pov.id && d.byId === saved.id))
+                            return speech();
                         this.show({
                             kind: "speech",
                             actorId: pov.id,
@@ -1450,8 +1452,37 @@ export class PlayerModeController extends ControllerHouse {
     }
 
     // Promises a player veto holder made (see vetoPleas) are checked against what they did.
+    // A veto deal the holder broke is off: whatever was promised for it no longer stands. And bots who asked a
+    // player veto holder for help, got no deal and didn't get what they wanted take it personally.
     protected settleVetoPromises(povId: number, savedId: number | null) {
+        const s = this.state;
         this.tellAll(this.mutate((gs) => settleVetoPledges(gs, this.ledger, povId, savedId, gs.phase)));
+        (s.week.vetoDeals || [])
+            .filter((d) => d.povId === povId && d.savedId !== savedId)
+            .forEach((d) => {
+                const off = this.ledger.pledges.filter((p) => d.pledgeIds.includes(p.id) && p.status === "open");
+                off.forEach((p) => (p.status = "void"));
+                if (off.length > 0)
+                    this.tell([d.byId], `🧾 ${this.player(povId).name} broke their word on the ${VETO}, so your deal's off: you don't owe them ${tradeText(d.trade).replace("if they win", "if you win")}.`);
+            });
+        const snubbed = (s.week.vetoNoDeal || []).filter((id) => {
+            if (this.player(id).isEvicted || this.isHuman({ id })) return false;
+            const keepAsk = id === s.week.hohId && !(s.week.nomineeIds || []).includes(id);
+            return keepAsk ? savedId !== null : savedId !== id;
+        });
+        if (snubbed.length === 0) return;
+        this.mutate((gs) =>
+            snubbed.forEach((id) => {
+                const allies = this.allyIds(povId).includes(id);
+                vetoSnub(gs, id, povId, allies);
+                this.tell(
+                    [povId],
+                    `😒 ${this.player(id).name} asked you for help with the ${VETO}, got no deal, and didn't get it.${
+                        allies ? " From an ally, that stung." : ""
+                    } They took it personally.`
+                );
+            })
+        );
     }
 
     // The veto ceremony, before the replacement: the holder uses the veto, and tells the HoH to name someone.

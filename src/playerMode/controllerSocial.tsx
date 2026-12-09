@@ -51,6 +51,8 @@ import {
     checkVoteClaims,
     settleEvictionPledges,
     hasFinal2,
+    belief,
+    final2Partners,
     reputation,
     reputationLabel,
 } from "./social/promises";
@@ -60,6 +62,10 @@ import { feelingReply, mentionsIn, opinionReply, readMessage, Reply, TALK_MAX_LE
 import {
     acceptFinal2,
     answerVoteQuestion,
+    bargainForVeto,
+    promiseTrade,
+    tradeText,
+    VetoTrade,
     askForVote,
     askToThrow,
     botDealApproaches,
@@ -527,7 +533,8 @@ export abstract class ControllerSocial extends ControllerComps {
     }
 
     // The current player answers someone who came to talk to them. Answering is free (no action used).
-    public respondApproach(index: number, accept: boolean): SocialOutcome | null {
+    // `trade`: a veto holder answering a plea asks for something in return first (see bargainForVeto).
+    public respondApproach(index: number, accept: boolean, trade?: VetoTrade): SocialOutcome | null {
         const s = this.state;
         const actor = this.socialActor;
         const list = this.approachesFor(actor.id);
@@ -569,8 +576,28 @@ export abstract class ControllerSocial extends ControllerComps {
             });
         } else if (approach.kind === "vetoPlea" || approach.kind === "vetoKeep") {
             const use = approach.kind === "vetoPlea";
+            const noDeal = () => (s.week.vetoNoDeal = [...(s.week.vetoNoDeal || []), from.id]);
             outcome = this.mutate((gs) => {
+                if (trade && !(trade === "safety" && !use)) {
+                    // "what's in it for me?"
+                    const deal = bargainForVeto(gs, this.ledger, actor.id, from.id, trade, gs.phase);
+                    if (!deal.yes) {
+                        noDeal();
+                        return { text: `${deal.text} You're free to do as you please with the ${VETO}.`, good: false };
+                    }
+                    pledge(this.ledger, use ? "veto" : "noVeto", actor.id, from.id, gs.phase);
+                    s.week.vetoDeals = [
+                        ...(s.week.vetoDeals || []),
+                        { povId: actor.id, byId: from.id, trade, savedId: use ? from.id : null, pledgeIds: deal.pledgeIds },
+                    ];
+                    shiftRelationship(gs, actor.id, from.id, 0.04);
+                    return {
+                        text: `${deal.text} ${use ? `You'll use the ${VETO} on them.` : "The nominations stay the same."} Break your word, and the deal's off.`,
+                        good: true,
+                    };
+                }
                 if (!accept) {
+                    noDeal();
                     shiftRelationship(gs, actor.id, from.id, -0.03);
                     return { text: `You didn't promise ${from.name} anything about the ${VETO}.`, good: false };
                 }
@@ -939,12 +966,26 @@ export abstract class ControllerSocial extends ControllerComps {
     }
 
     // A nominee asks a bot veto holder to use the veto on them, or the HoH asks them not to use it, or anyone else
-    // asks them to use it on one of the nominees (`targetId`) or (`keep`) not to use it at all. Once each.
-    protected vetoCase(gs: MutableGameState, actorId: number, botId: number, targetId?: number, keep?: boolean): SocialOutcome {
+    // asks them to use it on one of the nominees (`targetId`) or (`keep`) not to use it at all. Once each; turned
+    // down, a player can sweeten it once (`offer`: safety next week, or a final two), as good as their word.
+    protected vetoCase(
+        gs: MutableGameState,
+        actorId: number,
+        botId: number,
+        targetId?: number,
+        keep?: boolean,
+        offer?: VetoTrade
+    ): SocialOutcome {
         const s = this.state;
         const bot = getById(gs, botId);
         const me = getById(gs, actorId);
         const noms = s.week.nomineeIds || [];
+        const cases = (s.week.vetoCases = s.week.vetoCases || {});
+        const asks = (s.week.vetoCaseAsks = s.week.vetoCaseAsks || {});
+        if (offer) {
+            if (cases[actorId] !== false || (s.week.vetoOffers || {})[actorId]) return { text: `${bot.name} isn't open to a deal right now.`, good: false };
+            ({ targetId, keep } = asks[actorId] || {});
+        }
         const asHoh = actorId === s.week.hohId && !noms.includes(actorId);
         const bystander = !asHoh && !noms.includes(actorId);
         const keepAsk = !!keep && bystander;
@@ -956,45 +997,66 @@ export abstract class ControllerSocial extends ControllerComps {
             (forOther ? !noms.includes(targetId!) : !keepAsk && bystander)
         )
             return { text: `${bot.name} has nothing you need right now.`, good: false };
-        const cases = (s.week.vetoCases = s.week.vetoCases || {});
-        if (cases[actorId] !== undefined) return { text: `You already made your case to ${bot.name}.`, good: cases[actorId] };
+        if (!offer && cases[actorId] !== undefined) return { text: `You already made your case to ${bot.name}.`, good: cases[actorId] };
+        // the outgoing HoH can't play for HoH next week: there's no safety to offer
+        if (offer === "safety" && asHoh) return { text: `You can't play for ${HOH} next week: there's no safety to offer.`, good: false };
+        if (offer === "final2" && hasFinal2(this.ledger, actorId, botId)) return { text: `You and ${bot.name} already have a final two.`, good: false };
+        asks[actorId] = { targetId, keep };
+        const rel = bot.relationships[actorId] ?? 0;
+        let odds: number;
+        let cap = 0.85;
         if (keepAsk) {
             // a harder sell than the HoH's: how much they like you, against how much they like the nominees
             const likesNom = Math.max(0, ...noms.map((id) => bot.relationships[id] ?? 0));
-            const odds = (0.3 + 0.6 * (bot.relationships[actorId] ?? 0) - 0.4 * likesNom) * socialFactor(me);
-            const yes = Math.abs(rng().randomFloat()) < Math.max(0.05, Math.min(0.85, odds));
-            cases[actorId] = yes;
-            if (yes) {
-                s.week.vetoKeeps = [...(s.week.vetoKeeps || []), actorId];
-                pledge(this.ledger, "noVeto", botId, actorId, gs.phase);
-            }
-            shiftRelationship(gs, actorId, botId, yes ? 0.02 : -0.02);
+            odds = (0.3 + 0.6 * rel - 0.4 * likesNom) * socialFactor(me);
+        } else if (forOther) {
+            // it's someone else's neck: how much they like you, and how much they like the nominee
+            odds = (0.15 + 0.45 * rel + 0.35 * (bot.relationships[targetId!] ?? 0)) * socialFactor(me);
+        } else {
+            // keeping the nominations the same is the easier sell
+            odds = ((asHoh ? 0.4 : 0.25) + 0.6 * rel) * socialFactor(me);
+            cap = 0.9;
+        }
+        if (offer) {
+            // a sweetener is only worth as much as they believe you'll keep it
+            const taken = offer === "final2" && final2Partners(this.ledger, botId).some((id) => id !== actorId);
+            odds += (offer === "final2" ? (taken ? 0.15 : 0.35) : 0.25) * belief(this.ledger, botId, actorId);
+            cap = 0.9;
+        }
+        const yes = Math.abs(rng().randomFloat()) < Math.max(0.05, Math.min(cap, odds));
+        cases[actorId] = yes;
+        if (offer) s.week.vetoOffers = { ...(s.week.vetoOffers || {}), [actorId]: offer };
+        shiftRelationship(gs, actorId, botId, yes ? (forOther || keepAsk ? 0.02 : 0.03) : -0.02);
+        const savedId = keepAsk || asHoh ? null : forOther ? targetId! : actorId;
+        if (yes) {
+            if (keepAsk) s.week.vetoKeeps = [...(s.week.vetoKeeps || []), actorId];
+            if (forOther) s.week.vetoAsks = { ...(s.week.vetoAsks || {}), [actorId]: targetId! };
+            const p = pledge(this.ledger, savedId === null ? "noVeto" : "veto", botId, actorId, gs.phase);
+            if (forOther) p.aboutId = targetId;
+            if (offer)
+                s.week.vetoDeals = [
+                    ...(s.week.vetoDeals || []),
+                    { povId: botId, byId: actorId, trade: offer, savedId, pledgeIds: promiseTrade(gs, this.ledger, actorId, botId, offer, gs.phase) },
+                ];
+        }
+        const target = forOther ? getById(gs, targetId!).name : "";
+        if (offer)
+            return yes
+                ? {
+                      text: `${bot.name} takes the deal: ${tradeText(offer).replace("they win", "you win")} for ${
+                          savedId === null ? "keeping the nominations the same" : `the ${VETO} on ${savedId === actorId ? "you" : target}`
+                      }. "Don't make me regret it."`,
+                      good: true,
+                  }
+                : { text: `${bot.name} still says no: "It's not about what you can give me."`, good: false };
+        if (keepAsk)
             return yes
                 ? { text: `${bot.name} nods: "Fine. The nominations stay the same."`, good: true }
                 : { text: `${bot.name} won't commit: "I'll do what's best for my game."`, good: false };
-        }
-        if (forOther) {
-            const target = getById(gs, targetId!);
-            // it's someone else's neck: how much they like you, and how much they like the nominee
-            const odds = (0.15 + 0.45 * (bot.relationships[actorId] ?? 0) + 0.35 * (bot.relationships[targetId!] ?? 0)) * socialFactor(me);
-            const yes = Math.abs(rng().randomFloat()) < Math.max(0.05, Math.min(0.85, odds));
-            cases[actorId] = yes;
-            if (yes) {
-                s.week.vetoAsks = { ...(s.week.vetoAsks || {}), [actorId]: targetId! };
-                pledge(this.ledger, "veto", botId, actorId, gs.phase).aboutId = targetId;
-            }
-            shiftRelationship(gs, actorId, botId, yes ? 0.02 : -0.02);
+        if (forOther)
             return yes
-                ? { text: `${bot.name} thinks it over: "Okay. I'll use it on ${target.name}."`, good: true }
-                : { text: `${bot.name} isn't sold: "Why would I stick my neck out for ${target.name}?"`, good: false };
-        }
-        const rel = bot.relationships[actorId] ?? 0;
-        // keeping the nominations the same is the easier sell
-        const p = Math.max(0.05, Math.min(0.9, ((asHoh ? 0.4 : 0.25) + 0.6 * rel) * socialFactor(me)));
-        const yes = Math.abs(rng().randomFloat()) < p;
-        cases[actorId] = yes;
-        if (yes) pledge(this.ledger, asHoh ? "noVeto" : "veto", botId, actorId, gs.phase);
-        shiftRelationship(gs, actorId, botId, yes ? 0.03 : -0.02);
+                ? { text: `${bot.name} thinks it over: "Okay. I'll use it on ${target}."`, good: true }
+                : { text: `${bot.name} isn't sold: "Why would I stick my neck out for ${target}?"`, good: false };
         if (asHoh)
             return yes
                 ? { text: `${bot.name} gets it: "The nominations stay the same. You have my word."`, good: true }
@@ -1058,7 +1120,7 @@ export abstract class ControllerSocial extends ControllerComps {
             case "rumour":
                 return spreadRumour(gs, this.ledger, this.book, actorId, action.botId, action.targetId, action.rumour);
             case "vetoCase":
-                return this.vetoCase(gs, actorId, action.botId, action.targetId, action.keep);
+                return this.vetoCase(gs, actorId, action.botId, action.targetId, action.keep, action.offer);
             case "final3": {
                 if (!this.endgameOpen()) return { text: "It's too early for a final-three pact.", good: false };
                 const result = offerFinal3(gs, this.ledger, this.pacts, actorId, action.botId, action.targetId, week, (id) => this.isHuman({ id }));

@@ -308,6 +308,53 @@ export function askVetoFavour(
     return { text: `🤝 ${saved.name} promised to take you to the final two.`, yes: true };
 }
 
+// What a veto deal trades for the veto: safety (if the one promising wins HoH next week), or a final two.
+export type VetoTrade = "safety" | "final2";
+
+// `fromId` promises `toId` a veto trade. Returns the pledges it made (to call off if the veto promise is broken).
+export function promiseTrade(gs: MutableGameState, ledger: Ledger, fromId: number, toId: number, trade: VetoTrade, week: number): number[] {
+    if (trade === "safety") return [pledge(ledger, "safety", fromId, toId, week + 1).id];
+    if (hasFinal2(ledger, fromId, toId)) return [];
+    const ids = [pledge(ledger, "final2", fromId, toId, week).id, pledge(ledger, "final2", toId, fromId, week).id];
+    shiftRelationship(gs, fromId, toId, 0.1);
+    return ids;
+}
+
+export function tradeText(trade: VetoTrade): string {
+    return trade === "safety" ? "safety if they win HoH next week" : "a final two";
+}
+
+// The veto holder asks for something in return before promising the veto (or, to the HoH, to leave it alone).
+// Whoever's asking needs it, so most say yes; a final two is a bigger ask, more so for someone who's already
+// promised one to somebody else. No deal: the holder's free to do as they please.
+export function bargainForVeto(
+    gs: MutableGameState,
+    ledger: Ledger,
+    holderId: number,
+    askerId: number,
+    trade: VetoTrade,
+    week: number
+): { text: string; yes: boolean; pledgeIds: number[] } {
+    const asker = getById(gs, askerId);
+    const rel = asker.relationships[holderId] ?? 0;
+    const taken = trade === "final2" && final2Partners(ledger, askerId).some((id) => id !== holderId);
+    const p = clamp((trade === "safety" ? 0.8 : 0.55) + 0.3 * rel - (taken ? 0.35 : 0), 0.1, 0.95);
+    if (rand() >= p) {
+        shiftRelationship(gs, holderId, askerId, -0.03);
+        return { text: `🙅 ${asker.name} wouldn't promise you ${tradeText(trade)}. No deal.`, yes: false, pledgeIds: [] };
+    }
+    return { text: `🤝 ${asker.name} promised you ${tradeText(trade)}. It's a deal.`, yes: true, pledgeIds: promiseTrade(gs, ledger, askerId, holderId, trade, week) };
+}
+
+// How much it stings to ask the veto holder for help, get no deal, and then not get it: friends, and allies most of
+// all, take it personally.
+export function vetoSnub(gs: MutableGameState, askerId: number, holderId: number, allies: boolean): number {
+    const rel = getById(gs, askerId).relationships[holderId] ?? 0;
+    const hurt = 0.04 + (allies ? 0.08 : 0) + 0.08 * Math.max(0, rel);
+    shiftRelationship(gs, askerId, holderId, -hurt);
+    return hurt;
+}
+
 // "Throw the next comp for me": a favour, so a yes means the asker owes them safety next week. Friends and allies
 // are likelier to say yes, and an ally most of all when the asker's on the block and it's the veto (whoever wins it
 // can come off the block, and the ally's safe either way). Nobody on the block throws the veto, and bots in danger

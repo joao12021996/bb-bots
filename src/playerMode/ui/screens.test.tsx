@@ -500,6 +500,81 @@ describe("player mode screens", () => {
         expect(status(3)).toBe("broken");
     });
 
+    it("a veto holder can bargain: a deal trades the veto for a favour, and no deal leaves them free (and stings)", () => {
+        const setup = (seed: number) => {
+            const controller = controllerAtSocial();
+            const s = controller.state;
+            s.step = Step.SocialVeto;
+            s.week.hohId = 1;
+            s.week.nomineeIds = [2, 3];
+            s.week.povId = 0;
+            s.approachKey = {};
+            s.approaches[0] = [];
+            (controller as any).startSocialTime(controller.player(0));
+            s.seed = seed; // the controller reseeds from the season's seed
+            return controller;
+        };
+        let deals = 0;
+        let noDeals = 0;
+        for (let seed = 0; seed < 20; seed++) {
+            const controller = setup(seed);
+            const s = controller.state;
+            const i = controller.approachesFor(0).findIndex((a) => a.kind === "vetoPlea" && a.fromId === 2);
+            const out = controller.respondApproach(i, true, "safety")!;
+            const safety = () => controller.ledger.pledges.find((p) => p.kind === "safety" && p.fromId === 2 && p.toId === 0);
+            if (out.good) {
+                deals++;
+                // HG2 owes the player safety; the player owes HG2 the veto. Break it, and the deal's off.
+                expect(safety()!.status).toBe("open");
+                expect(openPledges(controller.ledger, "veto").some((p) => p.fromId === 0 && p.toId === 2)).toBe(true);
+                (controller as any).settleVetoPromises(0, null);
+                expect(safety()!.status).toBe("void");
+            } else {
+                noDeals++;
+                // no deal: no promise either way; not saving them stings, more so for an ally
+                expect(safety()).toBeUndefined();
+                expect(s.week.vetoNoDeal).toContain(2);
+                const before = controller.player(2).relationships[0];
+                (controller as any).settleVetoPromises(0, 3);
+                expect(controller.player(2).relationships[0]).toBeLessThan(before - 0.03);
+            }
+        }
+        // a nominee needs the veto: they mostly take the deal
+        expect(deals).toBeGreaterThan(noDeals);
+        // the HoH can't promise safety next week (they can't play for HoH): asking for it is ignored as a counter
+        const controller = setup(1);
+        const k = controller.approachesFor(0).findIndex((a) => a.kind === "vetoKeep");
+        controller.respondApproach(k, true, "safety");
+        expect(controller.ledger.pledges.some((p) => p.kind === "safety")).toBe(false);
+    });
+
+    it("turned down by a bot veto holder, a player can sweeten the ask once, and owes what they offered", () => {
+        const controller = controllerAtSocial();
+        const s = controller.state;
+        s.step = Step.SocialVeto;
+        s.week = { hohId: 1, nomineeIds: [0, 3], povId: 2, vetoCases: { 0: false }, vetoCaseAsks: { 0: {} } };
+        s.actionsLeft = 3;
+        const out = controller.socialAct({ kind: "vetoCase", botId: 2, offer: "final2" })!;
+        expect(s.week.vetoOffers![0]).toBe("final2");
+        expect(s.week.vetoCases![0]).toBe(out.good);
+        expect(controller.ledger.pledges.some((p) => p.kind === "final2" && p.fromId === 0 && p.toId === 2)).toBe(out.good);
+        // once
+        expect(controller.socialAct({ kind: "vetoCase", botId: 2, offer: "safety" })!.good).toBe(false);
+        // a friend who trusts you takes a final two nearly always
+        let yes = 0;
+        for (let seed = 0; seed < 20; seed++) {
+            const c = controllerAtSocial();
+            c.state.step = Step.SocialVeto;
+            c.state.week = { hohId: 1, nomineeIds: [0, 3], povId: 2, vetoCases: { 0: false }, vetoCaseAsks: { 0: {} } };
+            c.state.actionsLeft = 3;
+            c.player(2).relationships[0] = 0.5;
+            c.player(0).relationships[2] = 0.5;
+            c.state.seed = seed; // the controller reseeds from the season's seed
+            if (c.socialAct({ kind: "vetoCase", botId: 2, offer: "final2" })!.good) yes++;
+        }
+        expect(yes).toBeGreaterThan(15);
+    });
+
     it("social time before the veto ceremony only happens when there's someone to name as a replacement", () => {
         const controller = controllerAtSocial();
         const usable = (noms: number[], pov: number, hoh: number) => (controller as any).vetoUsable(noms, pov, hoh);
