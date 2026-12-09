@@ -24,6 +24,7 @@ import {
     mergeTwins,
     proposeMerge,
     currentTargets,
+    botSuggestion,
 } from "./social/alliances";
 import { SpeechTone } from "./ui/speechPrompt";
 import { MEMORY_DUEL_ID } from "./comps/memoryDuel";
@@ -46,6 +47,10 @@ import { battleBackCandidates, battleBackDue, haveNotCount } from "./social/twis
 import { afterSocial, blockName as socialBlockName, Step } from "./week";
 
 import { ControllerSocial } from "./controllerSocial";
+import { AllianceChat as AllianceChatState, ALLIANCE_CHAT_MAX, ChatLine, chatLine, CHAT_KEEP, nameList, readGroupMessage } from "./social/allianceChat";
+import { mentionsIn } from "./social/botTalk";
+import { botConversations, HouseTalk, HOUSE_TALK_KEEP } from "./social/houseTalk";
+import { shuffled } from "./comps/random";
 
 // Life in the house around the ceremonies: the jury, personalities and showmances, the endgame, feuds, alliances,
 // what happens when social time ends, the HoH comp, Have-Nots, the Battle Back and the diary room.
@@ -703,6 +708,309 @@ export abstract class ControllerHouse extends ControllerSocial {
         return result.lines;
     }
 
+    // ---------- bots talking to each other ----------
+
+    // A few real conversations between bots (see houseTalk.ts). Each player overhears some of them: a scheme they
+    // hear about goes in their notes.
+    protected houseConversations(gs: MutableGameState) {
+        const s = this.state;
+        const round = (s.talkRound = (s.talkRound || 0) + 1);
+        const rand = () => Math.abs(rng().randomFloat());
+        const talks = botConversations(gs, s.humanIds, round, this.currentDay(), rand, (id) => (this.traitsOf(id)?.chats ?? 1) * (this.isHaveNot(id) ? 0.4 : 1));
+        const players = nonEvictedHouseguests(gs).filter((hg) => s.humanIds.includes(hg.id));
+        talks.forEach((t) => {
+            const a = getById(gs, t.aId).name;
+            const b = getById(gs, t.bId).name;
+            players.forEach((p) => {
+                // you hear more when it's about you (people get careless), and more if you get around
+                if (rand() >= (t.aboutId === p.id ? 0.55 : 0.35)) return;
+                t.heardBy.push(p.id);
+                if (t.kind === "scheme" && t.aboutId !== undefined) {
+                    const about = t.aboutId === p.id ? "you" : getById(gs, t.aboutId).name;
+                    this.noteIntel(p.id, t.aId, `👂 Overheard them telling ${b} they want ${about} out (week ${gs.phase}).`);
+                    if (t.agreed) this.noteIntel(p.id, t.bId, `👂 Overheard them agreeing with ${a} to go after ${about} (week ${gs.phase}).`);
+                }
+                if (t.kind === "tension") this.noteIntel(p.id, t.aId, `👂 Overheard them clashing with ${b} (week ${gs.phase}).`);
+            });
+            if (this.watching) this.watchNote(`🗨️ ${a} and ${b}: ${t.lines.map((l) => `"${l.text}"`).join(" / ")}`);
+        });
+        s.houseTalk = [...(s.houseTalk || []), ...talks].slice(-HOUSE_TALK_KEEP);
+    }
+
+    // What `playerId` overheard since their last social time.
+    public overheardTalk(playerId: number): HouseTalk[] {
+        const s = this.state;
+        return (s.houseTalk || []).filter((t) => t.round === s.talkRound && t.heardBy.includes(playerId));
+    }
+
+    // ---------- the alliance group chat ----------
+
+    public allianceChatLines(allianceId: number): ChatLine[] {
+        return ((this.state.allianceChats || {})[allianceId] || { lines: [] }).lines;
+    }
+
+    // Talk to your alliance during alliance time: free, as much as you like. An empty message opens the chat (the
+    // bots get talking among themselves the first time each block). Returns the lines added.
+    public allianceChat(allianceId: number, text: string): ChatLine[] {
+        const s = this.state;
+        const actor = this.socialActor;
+        const a = getAlliance(s.book, allianceId);
+        if (!a || !actor || !this.isHuman(actor) || !a.memberIds.includes(actor.id)) return [];
+        if (this.socialStageOf(actor.id) !== "alliance" || !this.allianceMeetsNow(a)) return []; // only while it meets
+        const gs = this.gameState;
+        const clean = String(text || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, ALLIANCE_CHAT_MAX);
+        const chats = (s.allianceChats = s.allianceChats || {});
+        const chat = (chats[a.id] = chats[a.id] || { key: "", lines: [] });
+        const block = `${gs.phase}:${s.step}`;
+        const day = this.currentDay();
+        const added: ChatLine[] = [];
+        const say = (fromId: number, t: string) => {
+            const l = { fromId, text: t, day };
+            chat.lines.push(l);
+            added.push(l);
+        };
+        const bots = a.memberIds.filter((id) => !this.isHuman({ id }) && !this.player(id).isEvicted);
+        const name = (id: number) => (id === actor.id ? "you" : this.player(id).name);
+        const n = chat.lines.length;
+        const key = (botId: number, what: string) => `${s.seed}:${block}:${a.id}:${botId}:${n}:${what}`;
+        const block_ = this.targetBlock();
+        const exclude = this.targetExclude();
+        const pickOf = (botId: number) => botSuggestion(gs, a, botId, block_, exclude);
+        this.reseed(`allianceChat:${a.id}:${n}`);
+        const rand = () => Math.abs(rng().randomFloat());
+        const speakers = (max: number) => shuffled(rand, bots).slice(0, max);
+
+        if (chat.key !== block) {
+            chat.key = block;
+            chat.pitched = [];
+            chat.asked = [];
+            say(-1, `${a.name} · ${socialBlockName(s.step) || "alliance time"}, week ${gs.phase}`);
+            this.allianceBanter(a, bots, say, pickOf, key, rand);
+        }
+        if (!clean) {
+            this.trimChat(chat);
+            this.save();
+            return added;
+        }
+        say(actor.id, clean);
+        a.memberIds.forEach((m) => this.noteRead(actor.id, m));
+        if (bots.length === 0) {
+            this.trimChat(chat);
+            this.save();
+            return added;
+        }
+        const outside = nonEvictedHouseguests(gs).filter((hg) => !a.memberIds.includes(hg.id));
+        const everyone = nonEvictedHouseguests(gs).filter((hg) => hg.id !== actor.id);
+        const intent = readGroupMessage(clean, mentionsIn(clean, everyone));
+        const noms = (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted);
+
+        switch (intent.kind) {
+            case "pick": {
+                let first: number | null | undefined;
+                let firstBy = -1;
+                speakers(3).forEach((b) => {
+                    const pick = pickOf(b);
+                    if (pick === null || pick === undefined) say(b, chatLine("pickNone", key(b, "pick")));
+                    else if (first === undefined || first === null) {
+                        say(b, chatLine("pick", key(b, "pick"), name(pick)));
+                        first = pick;
+                        firstBy = b;
+                    } else if (pick === first) say(b, chatLine("pickAgree", key(b, "pick"), name(pick), this.player(firstBy).name));
+                    else say(b, chatLine("pickOther", key(b, "pick"), name(pick), this.player(firstBy).name));
+                });
+                break;
+            }
+            case "vote": {
+                speakers(3).forEach((b) => {
+                    if (noms.length < 2) say(b, chatLine("voteNoNoms", key(b, "vote")));
+                    else if (noms.includes(b)) say(b, chatLine("voteSelf", key(b, "vote")));
+                    else if (b === s.week.hohId) say(b, chatLine("voteHoh", key(b, "vote")));
+                    else {
+                        const vote = this.intendedVote(gs, this.player(b), noms.map((id) => this.player(id))).id;
+                        say(b, chatLine("vote", key(b, "vote"), name(vote)));
+                    }
+                });
+                break;
+            }
+            case "alliances": {
+                // what each bot has picked up about alliances it isn't in (and you aren't either)
+                const shared = new Set<string>();
+                speakers(2).forEach((b) => {
+                    const known = this.book.alliances.filter(
+                        (o) =>
+                            o.id !== a.id &&
+                            !o.memberIds.includes(b) &&
+                            !o.memberIds.includes(actor.id) &&
+                            o.memberIds.filter((id) => !this.player(id).isEvicted).length >= 2 &&
+                            !shared.has(`a${o.id}`)
+                    );
+                    const sharp = 0.35 + 0.1 * (this.traitsOf(b)?.chats ?? 1);
+                    const real = known.length && rand() < sharp ? known[Math.floor(rand() * known.length)] : undefined;
+                    if (real) {
+                        shared.add(`a${real.id}`);
+                        const names = real.memberIds.filter((id) => !this.player(id).isEvicted).map((id) => name(id));
+                        say(b, chatLine("alliance", key(b, "alliance"), nameList(names)));
+                        real.memberIds
+                            .filter((id) => !this.player(id).isEvicted)
+                            .forEach((id) =>
+                                this.noteIntel(
+                                    actor.id,
+                                    id,
+                                    `🤝 ${this.player(b).name} thinks ${nameList(names.filter((x) => x !== this.player(id).name))} ${
+                                        names.length > 2 ? "are" : "is"
+                                    } in an alliance with them (week ${gs.phase}).`
+                                )
+                            );
+                        return;
+                    }
+                    // otherwise, what it's seen: the two outsiders who seem closest
+                    let best: [number, number] | undefined;
+                    let bestScore = 0.35;
+                    outside.forEach((x) =>
+                        outside.forEach((y) => {
+                            if (x.id >= y.id || shared.has(`p${x.id}:${y.id}`)) return;
+                            const score = ((x.relationships[y.id] ?? 0) + (y.relationships[x.id] ?? 0)) / 2;
+                            if (score > bestScore) {
+                                bestScore = score;
+                                best = [x.id, y.id];
+                            }
+                        })
+                    );
+                    if (best && rand() < 0.75) {
+                        shared.add(`p${best[0]}:${best[1]}`);
+                        say(b, chatLine("pair", key(b, "pair"), name(best[0]), name(best[1])));
+                        this.noteIntel(actor.id, best[0], `👀 ${this.player(b).name} says they're close with ${name(best[1])} (week ${gs.phase}).`);
+                    } else say(b, chatLine("allianceNone", key(b, "alliance")));
+                });
+                break;
+            }
+            case "targets": {
+                const about = intent.aboutId;
+                if (about !== undefined) {
+                    // who X is after: allies close to X know better; anyone can get it wrong
+                    speakers(2).forEach((b, i) => {
+                        if (b === about) return;
+                        const x = this.player(about);
+                        const real = x.hitList.find((e) => e.id !== about && !this.player(e.id).isEvicted);
+                        const knows = 0.35 + 0.45 * Math.max(0, this.player(b).relationships[about] ?? 0) - 0.15 * i;
+                        if (!real || rand() >= knows) {
+                            say(b, chatLine("targetNone", key(b, "target")));
+                            return;
+                        }
+                        const towardUs = a.memberIds.includes(real.id);
+                        say(b, chatLine(towardUs ? "targetUs" : "targetOf", key(b, "target"), x.name, name(real.id)));
+                        this.noteIntel(actor.id, about, `🎯 ${this.player(b).name} says they're after ${name(real.id)} (week ${gs.phase}).`);
+                    });
+                    break;
+                }
+                // who's after the alliance
+                const threats = outside.filter((x) => {
+                    const top = x.hitList.find((e) => e.id !== x.id && !this.player(e.id).isEvicted);
+                    return top && a.memberIds.includes(top.id);
+                });
+                speakers(2).forEach((b) => {
+                    const left = threats.filter((x) => !added.some((l) => l.text.includes(x.name)));
+                    if (left.length === 0 || rand() > 0.7) {
+                        say(b, chatLine("targetsUsNone", key(b, "target")));
+                        return;
+                    }
+                    const x = left[Math.floor(rand() * left.length)];
+                    const top = x.hitList.find((e) => e.id !== x.id && !this.player(e.id).isEvicted)!;
+                    say(b, chatLine("targetUs", key(b, "target"), x.name, name(top.id)));
+                    this.noteIntel(actor.id, x.id, `🎯 ${this.player(b).name} says they're after ${name(top.id)} (week ${gs.phase}).`);
+                });
+                break;
+            }
+            case "pitch": {
+                const t = intent.targetId;
+                if (a.memberIds.includes(t)) {
+                    const b = bots.find((id) => id !== t) ?? bots[0];
+                    say(b, chatLine("pitchMember", key(b, "pitch"), name(t)));
+                    if (!this.isHuman({ id: t })) this.mutate((m) => shiftRelationship(m, t, actor.id, -0.08));
+                    break;
+                }
+                const pitched = (chat.pitched = chat.pitched || []);
+                const trust = (b: number) => trustOf(this.ledger, b, actor.id);
+                speakers(3).forEach((b) => {
+                    const bot = this.player(b);
+                    const already = pickOf(b) === t;
+                    if (!already && pitched.includes(`${b}:${t}`)) return; // heard it already this block
+                    pitched.push(`${b}:${t}`);
+                    const likes = bot.relationships[t] ?? 0;
+                    const odds = Math.max(0.05, Math.min(0.85, 0.2 + 0.4 * trust(b) + 0.15 - 0.5 * Math.max(0, likes)));
+                    if (already || rand() < odds) {
+                        say(b, chatLine("pitchYes", key(b, "pitch"), name(t)));
+                        // won over: they like the target less (and their hit list follows)
+                        if (!already) this.mutate((m) => shiftRelationship(m, b, t, -0.06));
+                    } else say(b, chatLine("pitchNo", key(b, "pitch"), name(t)));
+                });
+                break;
+            }
+            case "opinion": {
+                speakers(2).forEach((b) => {
+                    if (b === intent.aboutId) return;
+                    const v = apparentRelationship(
+                        this.player(b).relationships[intent.aboutId] ?? 0,
+                        this.personalities[b],
+                        `${s.seed}:${gs.phase}:${b}:${intent.aboutId}:group`,
+                        false
+                    );
+                    say(b, chatLine(v > 0.2 ? "opLike" : v > -0.2 ? "opMeh" : "opDislike", key(b, "op"), name(intent.aboutId)));
+                });
+                break;
+            }
+            case "power":
+                speakers(1).forEach((b) => say(b, chatLine("power", key(b, "power"))));
+                break;
+            default:
+                speakers(1).forEach((b) => say(b, chatLine("chat", key(b, "chat"))));
+        }
+        this.trimChat(chat);
+        this.save();
+        return added;
+    }
+
+    // The bots get talking when the alliance gets together: one floats a name, the others agree or push back, and
+    // someone passes on what they've heard.
+    protected allianceBanter(
+        a: Alliance,
+        bots: number[],
+        say: (fromId: number, t: string) => void,
+        pickOf: (botId: number) => number | null,
+        key: (botId: number, what: string) => string,
+        rand: () => number
+    ) {
+        if (bots.length === 0) return;
+        const order = shuffled(rand, bots);
+        const lead = order[0];
+        const leadPick = pickOf(lead);
+        const name = (id: number) => (this.isHuman({ id }) && id === this.socialActor.id ? "you" : this.player(id).name);
+        if (leadPick === null) {
+            say(lead, chatLine("open", key(lead, "open")));
+            return;
+        }
+        say(lead, `${chatLine("open", key(lead, "open"))} ${chatLine("pick", key(lead, "openPick"), name(leadPick))}`);
+        order.slice(1, 3).forEach((b) => {
+            const pick = pickOf(b);
+            if (pick === null) return;
+            if (pick === leadPick) say(b, chatLine("pickAgree", key(b, "banter"), name(pick), this.player(lead).name));
+            else {
+                say(b, chatLine("pickOther", key(b, "banter"), name(pick), this.player(lead).name));
+                // arguing it out moves them a little: apart if they can't agree, unless they get along
+                this.mutate((m) => shiftRelationship(m, lead, b, (this.player(lead).relationships[b] ?? 0) > 0.4 ? 0.01 : -0.02));
+            }
+        });
+        // and allies who agree get a bit closer
+        if (order.length >= 2 && pickOf(order[1]) === leadPick) this.mutate((m) => shiftRelationship(m, lead, order[1], 0.02));
+    }
+
+    protected trimChat(chat: AllianceChatState) {
+        if (chat.lines.length > CHAT_KEEP) chat.lines = chat.lines.slice(chat.lines.length - CHAT_KEEP);
+    }
+
     public renameAlliance(allianceId: number, name: string) {
         const a = getAlliance(this.book, allianceId);
         if (!a) return;
@@ -891,6 +1199,7 @@ export abstract class ControllerHouse extends ControllerSocial {
                 },
                 this.watching ? (line) => this.watchNote(line) : undefined
             );
+            this.houseConversations(gs);
             this.wildcardSwings(gs);
             botShowmances(gs, this.showmances, s.humanIds, (id) => (this.personalities[id] === "charmer" ? 2 : 1)).forEach((sm) => {
                 this.showmances.push(sm);

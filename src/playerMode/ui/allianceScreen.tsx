@@ -5,6 +5,7 @@ import { sessionFor } from "../net/netSession";
 import { TextsBanner } from "./playerChat";
 import { Alliance, aliveMembers, botBackup, botSuggestion, chemistryLabel, getAlliance, meetingSplit, positionsOf } from "../social/alliances";
 import { BigButton, Face, Grid, Panel, Subtle, Title, whenDone } from "./common";
+import { ALLIANCE_CHAT_MAX, ALLIANCE_SUGGESTIONS } from "../social/allianceChat";
 
 interface AllianceScreenProps {
     controller: PlayerModeController;
@@ -55,6 +56,73 @@ function TalkItOut(props: { controller: PlayerModeController; alliance: Alliance
                     </button>
                 )}
             </div>
+        </div>
+    );
+}
+
+// The alliance's group chat: free, so talk all you like. The bots weigh in, and talk among themselves.
+function AllianceChatBox(props: { controller: PlayerModeController; alliance: Alliance }) {
+    const { controller, alliance: a } = props;
+    const me = controller.socialViewer;
+    const [text, setText] = React.useState("");
+    const [, rerender] = React.useState(0);
+    const thread = React.useRef<HTMLDivElement>(null);
+    const lines = controller.allianceChatLines(a.id);
+    React.useEffect(() => {
+        whenDone(controller.allianceChat(a.id, ""), () => rerender((n) => n + 1));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [a.id]);
+    React.useEffect(() => {
+        if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+    }, [lines.length]);
+    const send = (message: string) => {
+        if (!message.trim()) return;
+        setText("");
+        whenDone(controller.allianceChat(a.id, message), () => rerender((n) => n + 1));
+    };
+    return (
+        <div className="bbb-talk bbb-alliance-chat">
+            <div className="bbb-chat-thread" ref={thread}>
+                {lines.length === 0 && <div className="bbb-chat-system">The {a.name} chat. Talk as much as you like: it's free.</div>}
+                {lines.map((l, i) =>
+                    l.fromId < 0 ? (
+                        <div key={i} className="bbb-chat-system">
+                            {l.text}
+                        </div>
+                    ) : (
+                        <div key={i} className={`bbb-chat-msg${l.fromId === me.id ? " is-mine" : ""}`}>
+                            {l.fromId !== me.id && <b>{controller.player(l.fromId).name}: </b>}
+                            {l.text}
+                        </div>
+                    )
+                )}
+            </div>
+            <div className="bbb-talk-chips" aria-label="Questions">
+                {ALLIANCE_SUGGESTIONS.map((q) => (
+                    <button key={q} type="button" className="button is-small is-light" onClick={() => send(q)}>
+                        {q}
+                    </button>
+                ))}
+            </div>
+            <form
+                className="bbb-chat-form"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    send(text);
+                }}
+            >
+                <input
+                    type="text"
+                    value={text}
+                    maxLength={ALLIANCE_CHAT_MAX}
+                    placeholder={`Message ${a.name}…`}
+                    aria-label={`Message to ${a.name}`}
+                    onChange={(e) => setText(e.target.value)}
+                />
+                <button type="submit" className="button is-small is-warning" disabled={!text.trim()}>
+                    Send
+                </button>
+            </form>
         </div>
     );
 }
@@ -170,6 +238,7 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                     <Face key={m.id} hg={m} small={true} caption={m.id === me.id ? "(you)" : controller.isHuman(m) ? "🎮" : undefined} />
                 ))}
             </Grid>
+            {!gone && <AllianceChatBox controller={controller} alliance={a} />}
             <div className="bbb-tabs">
                 <button type="button" className={`button is-small ${panel === "target" ? "is-primary" : "is-light"}`} onClick={() => setPanel("target")}>
                     🎯 Pick a target

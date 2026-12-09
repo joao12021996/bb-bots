@@ -2,6 +2,7 @@ import React from "react";
 import { PlayerModeController } from "../playerModeController";
 import { Pledge, reputation, reputationLabel } from "../social/promises";
 import { aliveMembers } from "../social/alliances";
+import { Subtle } from "./common";
 
 // The player's word: promises they made and were made, how each turned out, and their reputation.
 export function PromiseList(props: { controller: PlayerModeController; actorId: number }) {
@@ -166,6 +167,32 @@ export function Overheard(props: { controller: PlayerModeController; actorId: nu
                     </p>
                 );
             })}
+        </div>
+    );
+}
+
+// Bots' conversations the player overheard since their last social time (see houseConversations).
+export function OverheardTalk(props: { controller: PlayerModeController; actorId: number }) {
+    const { controller, actorId } = props;
+    const talks = controller.overheardTalk(actorId);
+    if (talks.length === 0) return null;
+    const name = (id: number) => (id === actorId ? "you" : controller.player(id).name);
+    return (
+        <div className="bbb-card-box bbb-house-talk">
+            <div className="bbb-card-title">👂 Conversations you overheard</div>
+            {talks.map((t, i) => (
+                <div key={i} className="bbb-house-talk-item">
+                    <Subtle>
+                        {name(t.aId)} and {name(t.bId)}
+                        {t.kind === "scheme" && t.aboutId === actorId ? ", about you" : ""}
+                    </Subtle>
+                    {t.lines.map((l, j) => (
+                        <p key={j}>
+                            <b>{controller.player(l.fromId).name}:</b> "{l.text}"
+                        </p>
+                    ))}
+                </div>
+            ))}
         </div>
     );
 }

@@ -2,7 +2,7 @@ import React from "react";
 import { getById, Houseguest, nonEvictedHouseguests } from "../../model";
 import { PlayerModeController, Step } from "../playerModeController";
 import { hasFinal2 } from "../social/promises";
-import { AllianceCount, JuryWatch, Overheard, PowerCard, PromiseList, ThreatMeter, VoteCount } from "./dealsPanel";
+import { AllianceCount, JuryWatch, Overheard, OverheardTalk, PowerCard, PromiseList, ThreatMeter, VoteCount } from "./dealsPanel";
 import { Approach, SocialAction, SocialOutcome } from "../social/socialActions";
 import { suggestAllianceName } from "../social/alliances";
 import { reasonLine } from "../social/pitch";
@@ -570,6 +570,7 @@ export function SocialScreen(props: SocialScreenProps) {
             <ThreatMeter controller={controller} actorId={human.id} />
             <AllianceCount controller={controller} actorId={human.id} />
             <Overheard controller={controller} actorId={human.id} />
+            <OverheardTalk controller={controller} actorId={human.id} />
             <JuryWatch controller={controller} actorId={human.id} />
             {(fromPlayers.length > 0 || approachers.some((id) => !(mode.kind === "talk" && mode.botId === id))) && (
                 <div className="bbb-card-box">

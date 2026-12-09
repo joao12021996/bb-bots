@@ -1,3 +1,5 @@
+import { AllianceChat } from "./social/allianceChat";
+import { HouseTalk } from "./social/houseTalk";
 import { CheatReason } from "./anticheat";
 import { GameState, getById, Houseguest } from "../model";
 import { CastOptionsOverride } from "../components/episode/episodeFactory";
@@ -199,6 +201,12 @@ export interface PlayerSave {
     powerTalk?: { fromId: number; toId: number; week: number; saidYes: boolean; exposed?: boolean }[];
     // every comp played, for the season's story: who placed where (best first) and their scores
     compLog?: { week: number; title: string; comp: string; order: number[]; scores: { [id: number]: number } }[];
+    // bots' conversations with each other, and who overheard them (see houseConversations); `talkRound` counts the
+    // social blocks they happened in
+    houseTalk?: HouseTalk[];
+    talkRound?: number;
+    // alliance group chats (see allianceChat), per alliance
+    allianceChats?: { [allianceId: number]: AllianceChat };
     // players' conversations with bots, in their own words (see talkToBot): per player, per houseguest
     talks?: { [viewerId: number]: { [botId: number]: BotTalk } };
 }

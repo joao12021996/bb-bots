@@ -455,3 +455,22 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* the alliance group chat: small, on the alliance card */
+.bbb-alliance-chat {
+    margin: 8px 0;
+}
+.bbb-alliance-chat .bbb-chat-thread {
+    max-height: 220px;
+    min-height: 90px;
+}
+
+/* conversations between bots the player overheard */
+.bbb-house-talk-item + .bbb-house-talk-item {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--bbb-border);
+}
+.bbb-house-talk-item p {
+    margin: 2px 0;
+}
