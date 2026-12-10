@@ -1,4 +1,5 @@
 import React from "react";
+import { MemoryKind } from "./social/memories";
 import { exclude, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
 import { hashcode, rng } from "../utils";
 import { BigBrotherVanilla } from "../components/episode/bigBrotherEpisode";
@@ -1991,7 +1992,20 @@ export class PlayerModeController extends ControllerHouse {
             this.reseed("finalTwo");
             s.week.finalTwo = {
                 spoke: [],
-                questions: juryQuestions(gs, this.juryBook, finalists.map((f) => f.id), botJurors),
+                questions: juryQuestions(gs, this.juryBook, finalists.map((f) => f.id), botJurors, (j, f, reason) => {
+                    const kinds: { [r: string]: MemoryKind[] } = {
+                        "put me on the block": ["nominated", "renominated"],
+                        "broke a promise to me": ["brokePromise"],
+                        "lied to my face": ["lied"],
+                    };
+                    const m = this.memories(j, f).filter((x) => (kinds[reason] || []).includes(x.kind)).pop();
+                    if (m) return m.week;
+                    if (reason === "told me I wasn't the target") {
+                        const w = [...this.state.history].reverse().find((h) => h.hohId === f && h.evictedIds.includes(j));
+                        return w && w.week;
+                    }
+                    return undefined;
+                }),
                 qIndex: 0,
                 transcript: [],
             };

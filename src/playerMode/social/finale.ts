@@ -204,7 +204,22 @@ const GENERAL: ((other: string) => string)[] = [
     (other) => `What did you do in this game that ${other} didn't?`,
 ];
 
-export function juryQuestions(gs: GameState, jury: JuryBook, finalistIds: number[], botJurorIds: number[]): JuryQuestion[] {
+// The same questions, naming the week it happened when the juror remembers it (see memories.ts).
+const ASKING_WHEN: { [reason: string]: (week: number) => string } = {
+    "put me on the block": (w) => `Why did you put me on the block in week ${w}?`,
+    "told me I wasn't the target": (w) => `In week ${w} you told me I wasn't the target. Was that a lie?`,
+    "broke a promise to me": (w) => `In week ${w} you made me a promise, and you broke it. Why should I vote for you?`,
+    "lied to my face": (w) => `You lied to me in week ${w}. Why?`,
+};
+
+// `when`: the week a juror remembers this reason happening, if they do.
+export function juryQuestions(
+    gs: GameState,
+    jury: JuryBook,
+    finalistIds: number[],
+    botJurorIds: number[],
+    when?: (jurorId: number, finalistId: number, reason: string) => number | undefined
+): JuryQuestion[] {
     const questions: JuryQuestion[] = [];
     botJurorIds.forEach((j, ji) => {
         const order = [...finalistIds].sort((a, b) => grudgeOf(jury, j, a).amount - grudgeOf(jury, j, b).amount);
@@ -212,7 +227,9 @@ export function juryQuestions(gs: GameState, jury: JuryBook, finalistIds: number
             const g = grudgeOf(jury, j, f);
             const asked = g.amount < -0.15 ? g.reasons.map(bareReason).find((r) => ASKING[r.reason]) : undefined;
             if (asked) {
-                questions.push({ jurorId: j, finalistId: f, reason: asked.reason, secondhand: asked.secondhand, question: ASKING[asked.reason] });
+                const week = !asked.secondhand && when && ASKING_WHEN[asked.reason] ? when(j, f, asked.reason) : undefined;
+                const question = week !== undefined ? ASKING_WHEN[asked.reason](week) : ASKING[asked.reason];
+                questions.push({ jurorId: j, finalistId: f, reason: asked.reason, secondhand: asked.secondhand, question });
                 return;
             }
             const other = finalistIds.find((id) => id !== f);

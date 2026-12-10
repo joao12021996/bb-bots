@@ -1,4 +1,5 @@
 import React from "react";
+import { bringUp, forgiveness, Memory, memoriesOf as recall, memoryKey, standout } from "./social/memories";
 import { GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
 import { rng } from "../utils";
 import { BigBrotherVanilla, defaultContent } from "../components/episode/bigBrotherEpisode";
@@ -1457,6 +1458,12 @@ export abstract class ControllerSocial extends ControllerComps {
         return (mine && mine[botId] && mine[botId].lines) || [];
     }
 
+    // What `fromId` remembers `aboutId` doing to them (see memories.ts), this week's nominations included.
+    public memories(fromId: number, aboutId: number): Memory[] {
+        const s = this.state;
+        return recall({ history: s.history, ledger: this.ledger, moves: s.moves, current: { week: this.gameState.phase, hohId: s.week.hohId, nomineeIds: s.week.nomineeIds } }, fromId, aboutId);
+    }
+
     // The current player says something to a bot during social time. The message is read for what it's
     // about (see botTalk.ts), and the bot reacts by the same rules as the social actions. Talking to a bot takes
     // one action a block; then everything said is part of it (deals and pitches too), for as long as they listen.
@@ -1687,10 +1694,20 @@ export abstract class ControllerSocial extends ControllerComps {
                 }
                 return finish();
             }
-            case "askFeeling":
-                botSays(line(feelingReply(this.feelingOf(actor.id, botId), hasFinal2(this.ledger, botId, actor.id) || this.allyIds(actor.id).includes(botId))));
+            case "askFeeling": {
+                const v = this.feelingOf(actor.id, botId);
+                const reply = feelingReply(v, hasFinal2(this.ledger, botId, actor.id) || this.allyIds(actor.id).includes(botId));
+                let text = line(reply);
+                // what they remember you doing: the worst of it if they're really cool on you, the best if they're warm
+                // (how they really feel: what they say about it is how you read them, which can be off)
+                const real = this.player(botId).relationships[actor.id];
+                const mem = this.memories(botId, actor.id);
+                const m = real < -0.05 ? standout(mem, false) : real > 0.05 ? standout(mem, true) : undefined;
+                if (m) text = reply === "feelNeutral" ? bringUp(m, `${lineKey}:mem`) : `${text} ${bringUp(m, `${lineKey}:mem`)}`;
+                botSays(text);
                 this.noteRead(actor.id, botId);
                 return finish();
+            }
             case "askOpinion": {
                 const about = this.player(intent.aboutId);
                 const v = apparentRelationship(bot.relationships[about.id] ?? 0, p, `${s.seed}:${gs.phase}:${botId}:${about.id}:talk`, false);
@@ -1774,8 +1791,22 @@ export abstract class ControllerSocial extends ControllerComps {
                 return friendly("compliment", p === "villain" ? 0.005 : p === "floater" ? 0.025 : 0.015);
             case "thanks":
                 return friendly("thanks");
-            case "apology":
-                return friendly("apology", 0.02);
+            case "apology": {
+                // sorry for something they remember (once each): it can help, though some don't forgive
+                const forgiven = s.forgiven || [];
+                const m = standout(
+                    this.memories(botId, actor.id).filter((x) => !forgiven.includes(memoryKey(botId, actor.id, x))),
+                    false
+                );
+                if (!m) return friendly("apology", 0.02);
+                const key = memoryKey(botId, actor.id, m);
+                s.forgiven = [...forgiven, key];
+                const grudging = p === "villain" || p === "loyalSoldier" || p === "paranoid";
+                const f = forgiveness(m, grudging, `${s.seed}:${key}`);
+                this.mutate((gs) => shiftRelationship(gs, actor.id, botId, f.amount));
+                botSays(f.text);
+                return finish();
+            }
             case "bye":
                 botSays(line("bye"));
                 return finish();

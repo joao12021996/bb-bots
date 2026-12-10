@@ -42,6 +42,8 @@ export interface HouseTalkContext {
     partner?: (id: number) => number | undefined; // showmances
     chatty?: (id: number) => number; // how much a bot gets around
     interests?: (id: number) => Interests;
+    // the worst (good: false) or best thing `fromId` remembers `aboutId` doing to them, said about them
+    memory?: (fromId: number, aboutId: number, good: boolean) => string | undefined;
 }
 
 export const HOUSE_TALK_KEEP = 60;
@@ -57,6 +59,8 @@ const SAY = {
     tensionBad: ["Maybe because I can't trust you.", "Yeah, actually. I do.", "Don't flatter yourself."],
     tensionOk: ["What? No. We're fine, I promise.", "I don't know what you heard, but it's not true.", "Okay, let's clear the air. We're good."],
     gossipGood: ["I really like {t}. Genuinely.", "{t} is one of the good ones in here.", "Have you talked to {t}? So funny.", "{t} made me breakfast this morning. Love that."],
+    gossipGoodWhy: ["I won't forget it.", "That's why I've got {t}'s back.", "{t} is one of the good ones."],
+    gossipBadWhy: ["I'm not over it.", "So no, I don't trust {t}.", "{t} is on my list now.", "I'll get {t} back for that."],
     gossipBad: ["{t} gets on my nerves.", "Is it just me, or is {t} fake?", "{t} talks way too much.", "I caught {t} lying again.", "Something about {t} is off."],
     agreeGood: ["Right? {t}'s great.", "Totally. I like {t} too.", "Agreed. {t}'s solid."],
     agreeBad: ["Ugh, it's not just you.", "Thank you. I thought I was the only one.", "Yeah, {t} is a lot."],
@@ -205,7 +209,9 @@ export function botConversations(
             talk.kind = "gossip";
             talk.aboutId = c.id;
             talk.good = good;
-            say(a.id, line(good ? "gossipGood" : "gossipBad", key, c.name));
+            // with a reason, if they have one: "Theo put me on the block in week 3."
+            const why = ctx.memory && rand() < 0.7 ? ctx.memory(a.id, c.id, good) : undefined;
+            say(a.id, why ? `${why} ${line(good ? "gossipGoodWhy" : "gossipBadWhy", key, c.name)}` : line(good ? "gossipGood" : "gossipBad", key, c.name));
             const agrees = good ? bFeels > -0.1 : bFeels < 0.2;
             say(b.id, line(agrees ? (good ? "agreeGood" : "agreeBad") : good ? "disagreeGood" : "disagree", key, c.name));
             talk.agreed = agrees;

@@ -1,4 +1,5 @@
 import React from "react";
+import { memoryText, standout } from "./social/memories";
 import { exclude, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
 import { rng } from "../utils";
 import { generateHohCompScene } from "../components/episode/scenes/hohCompScene";
@@ -737,6 +738,10 @@ export abstract class ControllerHouse extends ControllerSocial {
             partner: (id) => partnerOf(this.showmances, id),
             chatty: (id) => (this.traitsOf(id)?.chats ?? 1) * (this.isHaveNot(id) ? 0.4 : 1),
             interests: (id) => this.interestsOf(id),
+            memory: (fromId, aboutId, good) => {
+                const m = standout(this.memories(fromId, aboutId), good);
+                return m && memoryText(m, this.player(aboutId).name);
+            },
         });
         const players = nonEvictedHouseguests(gs).filter((hg) => s.humanIds.includes(hg.id));
         players.forEach((p) => {

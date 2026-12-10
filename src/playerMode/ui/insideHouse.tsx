@@ -1,4 +1,4 @@
-import { interestName } from "../social/interests";
+import { FIRST_IMPRESSION_MAX, interestName } from "../social/interests";
 import React from "react";
 import { nonEvictedHouseguests } from "../../model";
 import { listNames } from "../../utils/listStrings";
@@ -6,6 +6,9 @@ import { PlayerModeController } from "../playerModeController";
 import { PERSONALITIES } from "../social/personality";
 import { POWERS } from "../social/powers";
 import { feelingLabel } from "../social/socialActions";
+
+// How far someone has to be from neutral to be anyone's closest or coldest: more than any first impression.
+const STANDS_OUT = FIRST_IMPRESSION_MAX + 0.03;
 
 // Watching the bots: everything that's secret in the house, out in the open. Alliances and who they're after,
 // showmances, secret powers and who holds them, and how every houseguest is playing.
@@ -70,11 +73,12 @@ export function InsideHouse(props: { controller: PlayerModeController }) {
                     {alive.map((hg) => {
                         const others = alive.filter((o) => o.id !== hg.id);
                         const sorted = [...others].sort((x, y) => (hg.relationships[y.id] ?? 0) - (hg.relationships[x.id] ?? 0));
-                        // only someone who stands out: on day one everyone's a stranger, and a tie isn't a favourite
+                        // only someone who stands out: on day one everyone's a stranger (a first impression isn't a
+                        // friendship), and a tie isn't a favourite
                         const rel = (o?: { id: number }) => (o ? hg.relationships[o.id] ?? 0 : 0);
-                        const friend = rel(sorted[0]) > 0.1 && rel(sorted[0]) > rel(sorted[1]) + 0.01 ? sorted[0] : undefined;
+                        const friend = rel(sorted[0]) > STANDS_OUT && rel(sorted[0]) > rel(sorted[1]) + 0.01 ? sorted[0] : undefined;
                         const last = sorted[sorted.length - 1];
-                        const enemy = rel(last) < -0.1 && rel(last) < rel(sorted[sorted.length - 2]) - 0.01 ? last : undefined;
+                        const enemy = rel(last) < -STANDS_OUT && rel(last) < rel(sorted[sorted.length - 2]) - 0.01 ? last : undefined;
                         const ranked = hg.hitList.filter((e) => isIn(e.id) && e.id !== hg.id);
                         const target = ranked.length > 0 && (ranked.length === 1 || ranked[1].value - ranked[0].value > 1e-6) ? ranked[0] : undefined;
                         const p = personalities[hg.id] ? PERSONALITIES[personalities[hg.id]] : null;
