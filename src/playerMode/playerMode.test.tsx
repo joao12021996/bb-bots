@@ -3542,7 +3542,7 @@ describe("alliances and the block", () => {
         expect(result.targetId).not.toBeNull();
         expect(a.backup).toBeUndefined();
         expect(result.lines.some((l) => l.includes("Plan B"))).toBe(false);
-        // a leftover plan B doesn't kick in outside a Blockbuster week
+        // a leftover plan B doesn't kick in outside a Blockbuster week (the alliance still moves on to a nominee)
         const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
         const b = createAlliance(new MutableGameState(controller.gameState), controller.book, [0, 3], "Duo");
         b.target = 5;
@@ -3551,7 +3551,8 @@ describe("alliances and the block", () => {
         controller.state.week.blockbuster = false;
         controller.state.week.nomineeIds = [6, 7];
         (controller as any).planB();
-        expect(b.target).toBe(5);
+        expect([6, 7]).toContain(b.target);
+        expect(controller.state.news[0].some((n: string) => n.includes("plan B"))).toBe(false);
         expect(controller.planBWeek).toBe(false);
     });
 
@@ -3636,13 +3637,50 @@ describe("alliances and the block", () => {
         expect(result.lines.join(" ")).toContain("united");
     });
 
-    it("the controller only applies the block once the veto ceremony is done", () => {
+    it("once the nominations are in, alliances only target the block (the final block: after the veto ceremony)", () => {
         const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
         controller.state.week.nomineeIds = [2, 5];
-        controller.state.step = Step.SocialAfternoon;
+        controller.state.step = Step.SocialMorning;
         expect(controller.targetBlock()).toBeUndefined();
+        controller.state.step = Step.SocialAfternoon;
+        expect(controller.targetBlock()).toEqual([2, 5]);
+        expect(controller.finalBlock()).toBeUndefined();
         controller.state.step = Step.SocialCampaign;
         expect(controller.targetBlock()).toEqual([2, 5]);
+        expect(controller.finalBlock()).toEqual([2, 5]);
+    });
+
+    it("an alliance after someone who wasn't nominated moves on to a nominee, and tells its players", () => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        const gs = new MutableGameState(controller.gameState);
+        const owls = createAlliance(gs, controller.state.book, [0, 3, 4], "Night Owls");
+        const birds = createAlliance(gs, controller.state.book, [6, 7], "Early Birds");
+        [3, 4].forEach((m) => {
+            getById(gs, m).relationships[5] = -0.8; // the nominee Night Owls like least
+            getById(gs, m).relationships[8] = 0.5;
+        });
+        controller.state.gameState = new GameState(gs);
+        const week = controller.gameState.phase;
+        [owls, birds].forEach((a) => {
+            a.target = 1;
+            a.targetWeek = week;
+        });
+        controller.state.week.nomineeIds = [5, 8];
+        (controller as any).planB();
+        expect(owls.target).toBe(5);
+        expect(birds.target).not.toBe(1);
+        expect([5, 8]).toContain(birds.target);
+        expect(controller.newsFor(0).join(" ")).toContain("HG1 isn't on the block. Night Owls goes after HG5 now.");
+        // only its own on the block: no target
+        birds.target = 1;
+        controller.state.week.nomineeIds = [6, 7];
+        (controller as any).planB();
+        expect(birds.target).toBeUndefined();
+        // a target on the block stays
+        controller.state.week.nomineeIds = [5, 6];
+        owls.target = 5;
+        (controller as any).planB();
+        expect(owls.target).toBe(5);
     });
 });
 

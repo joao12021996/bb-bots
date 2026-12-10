@@ -303,6 +303,39 @@ export function fallBackToPlanB(gs: GameState, book: AllianceBook, block: number
     return switched;
 }
 
+// The nominations are in: an alliance whose target isn't on the block has no use for it. It goes to its plan B if
+// that's on the block, otherwise to the nominee its members like least (never one of its own); with only its own
+// on the block, it has no target. Returns the switches (to: null, no target).
+// (A plan B only counts in Blockbuster weeks: `planB`.)
+export function retargetToBlock(
+    gs: GameState,
+    book: AllianceBook,
+    block: number[],
+    planB: boolean = true
+): { alliance: Alliance; from: number; to: number | null; planB: boolean }[] {
+    const switched: { alliance: Alliance; from: number; to: number | null; planB: boolean }[] = [];
+    if (block.length < 2) return switched;
+    book.alliances.forEach((a) => {
+        if (a.target === undefined || a.targetWeek !== gs.phase || block.includes(a.target)) return;
+        const members = aliveMembers(gs, a);
+        if (members.length === 0) return;
+        const from = a.target;
+        let to: number | null = null;
+        const usedPlanB = planB && a.backup !== undefined && block.includes(a.backup) && !a.memberIds.includes(a.backup) && !getById(gs, a.backup).isEvicted;
+        if (usedPlanB) to = a.backup!;
+        else {
+            const options = block.filter((id) => !a.memberIds.includes(id) && !getById(gs, id).isEvicted);
+            const liking = (id: number) => members.reduce((sum, m) => sum + (m.relationships[id] ?? 0), 0);
+            if (options.length > 0) to = [...options].sort((x, y) => liking(x) - liking(y))[0];
+        }
+        if (to === null) a.target = undefined;
+        else a.target = to;
+        a.backup = undefined;
+        switched.push({ alliance: a, from, to, planB: usedPlanB });
+    });
+    return switched;
+}
+
 export interface MeetingResult {
     backupId?: number | null;
     targetId: number | null;

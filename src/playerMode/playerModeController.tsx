@@ -608,6 +608,7 @@ export class PlayerModeController extends ControllerHouse {
         const s = this.state;
         const week = s.week;
         this.checkPacts(hohId, newNomineeIds);
+        this.planB(); // alliances after someone who wasn't nominated move on to someone who was
         // a vote promised for the veto: now the block's set, a promise not to vote out anyone else on it
         (week.voteFavours || []).forEach((f) => {
             const block = week.nomineeIds || [];
@@ -1154,7 +1155,7 @@ export class PlayerModeController extends ControllerHouse {
             });
             s.gameState = gs;
             s.week.nomineeIds = finalNoms.map((n: Houseguest) => n.id);
-            if (choice.decision) this.planB();
+            this.planB();
             if (renom) s.week.nominators = { ...(s.week.nominators || {}), [renom.id]: hoh.id };
             const next = s.week.blockbuster ? Step.SocialBlockbuster : Step.SocialCampaign;
             const shown = s.week.secretHoh

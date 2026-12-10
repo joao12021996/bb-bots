@@ -802,11 +802,21 @@ export abstract class ControllerSocial extends ControllerComps {
         return {
             hohId: known ? hohId : undefined,
             nomineeIds: (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted),
-            final: this.targetBlock() !== undefined,
+            final: this.finalBlock() !== undefined,
         };
     }
 
+    // The block alliances can target: once the nominations are in, only someone on it (going after anyone else is
+    // pointless). Before then, anyone.
     public targetBlock(): number[] | undefined {
+        const s = this.state;
+        if (!nomsSetStep(s.step)) return this.finalBlock();
+        const block = (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted);
+        return block.length >= 2 ? block : this.finalBlock();
+    }
+
+    // The final nominees: the veto ceremony's over.
+    public finalBlock(): number[] | undefined {
         const s = this.state;
         if (s.step !== Step.SocialBlockbuster && s.step !== Step.SocialCampaign) return undefined;
         const block = (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted);

@@ -14,7 +14,7 @@ import { botPercentile } from "./comps/botScores";
 import { seededRand } from "./comps/random";
 import { rankResults } from "./comps/compRunner";
 import { Approach, shiftRelationship, setRelationship, SocialMemory } from "./social/socialActions";
-import { fallBackToPlanB, Alliance, AllianceBook, aliveMembers, alliesOf, betray, botNominate, pruneAlliances } from "./social/alliances";
+import { Alliance, retargetToBlock, AllianceBook, aliveMembers, alliesOf, betray, botNominate, pruneAlliances } from "./social/alliances";
 import { DAY_PART, dayOf } from "./days";
 import { audienceScore, botGhostSwap, botOverthrow, HOLDABLE, PowerId, POWERS, PowerSlot, PowersState } from "./social/powers";
 import { FeedLine } from "./social/feed";
@@ -293,16 +293,19 @@ export abstract class ControllerCore {
         return (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted).length > 2;
     }
 
-    // The target came off the block: alliances with a plan B on the block switch to it.
+    // The block changed (nominations, the veto, the Block Breaker): alliances whose target isn't on it switch to
+    // their plan B or another nominee (see retargetToBlock). Going after someone who isn't on the block is pointless.
     protected planB() {
         const s = this.state;
-        if (!s.week.blockbuster) return;
         const block = (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted);
-        if (block.length === 0) return;
-        fallBackToPlanB(s.gameState, s.book, block).forEach(({ alliance, from, to }) =>
+        retargetToBlock(s.gameState, s.book, block, !!s.week.blockbuster).forEach(({ alliance, from, to, planB }) =>
             this.tellAlliance(
                 alliance,
-                `🔁 ${this.player(from).name} is off the block. ${alliance.name} goes to plan B: ${this.player(to).name}.`
+                planB && to !== null
+                    ? `🔁 ${this.player(from).name} is off the block. ${alliance.name} goes to plan B: ${this.player(to).name}.`
+                    : to === null
+                    ? `🎯 ${this.player(from).name} isn't on the block, and everyone who is is one of ${alliance.name}: no target this week.`
+                    : `🎯 ${this.player(from).name} isn't on the block. ${alliance.name} goes after ${this.player(to).name} now.`
             )
         );
     }
