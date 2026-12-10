@@ -9,6 +9,8 @@ export interface NetRoom {
     onPeerJoin(handler: (peerId: string) => void): void;
     onPeerLeave(handler: (peerId: string) => void): void;
     peers(): string[];
+    // this device is connected to the relay (false while its own connection is down and it's trying again)
+    online(): boolean;
     leave(): void;
     // lists this room on the front page for anyone to join (null: takes it down). The listing goes when we leave.
     advertise(info: PublicGameInfo | null): void;
@@ -164,6 +166,7 @@ export function openRoom(code: string): Promise<NetRoom> {
         onPeerJoin: (h) => joinHandlers.push(h),
         onPeerLeave: (h) => leaveHandlers.push(h),
         peers: () => Array.from(peers),
+        online: () => !!ws && ws.readyState === WebSocket.OPEN,
         leave: () => {
             left = true;
             clearInterval(refresh);
@@ -281,6 +284,10 @@ export class FakeHub {
         });
     }
 
+    isOnline(id: string): boolean {
+        return !!this.rooms[id];
+    }
+
     peersOf(id: string): string[] {
         return Object.keys(this.rooms).filter((other) => other !== id);
     }
@@ -313,6 +320,9 @@ class FakeRoom implements NetRoom {
     }
     onPeerLeave(h: (id: string) => void) {
         this.leaveHandlers.push(h);
+    }
+    online() {
+        return this.hub.isOnline(this.selfId);
     }
     peers() {
         return this.hub.peersOf(this.selfId);

@@ -115,6 +115,13 @@ export interface NetStatus {
 
 // A pause: asked for by a player, on once at least half the human players still in the house agree (bots don't
 // count). While it's on, nothing happens in the season, timers included.
+interface HostRank {
+    id: string;
+    applied: number;
+    provisional: boolean;
+    ex: boolean;
+}
+
 export interface PauseState {
     by: number; // who asked
     yes: number[]; // who agreed (the one who asked included)
@@ -132,6 +139,8 @@ export interface SessionOptions {
     launch: (controller: PlayerModeController, save: PlayerSave, fresh: boolean) => void;
     // how long a returning device waits for a host before carrying on as the host itself
     hostWaitMs?: number;
+    // how long everyone waits for a host whose connection dropped before another device takes over (60s)
+    hostGraceMs?: number;
     // how often the host sends its hash (debounced)
     hashDelayMs?: number;
     // how long a player's device can be gone before a bot plays for them
@@ -340,6 +349,13 @@ export class NetSession {
     private hashTimer: any = null;
     private gapTimer: any = null;
     private hostWaitTimer: any = null;
+    private hostGraceTimer: any = null; // the host's connection dropped: waiting for them to come back
+    private gone = new Set<string>(); // devices that said goodbye (left the game on purpose)
+    // hosts that lost the job (gone too long, or left on purpose): never host again. By device, and by seat, so a
+    // former host on a new page doesn't get it back either
+    private exHosts: string[] = [];
+    private exHostSeats: number[] = [];
+    private provisional = false; // hosting from this device's own copy, having found nobody (see takeOverAlone)
     private lastResyncAt = 0;
     private lastHardResyncAt = 0;
     private lastHard: Snapshot | null = null; // the snapshot everyone last reloaded from together
@@ -673,8 +689,11 @@ export class NetSession {
         clearInterval(this.idleBeat);
         clearTimeout(this.pauseTimer);
         continueWaiting$.next(null);
+        clearTimeout(this.hostGraceTimer);
         if (this.presence) this.presence.unsubscribe();
         if (this.controller) this.controller.net = null;
+        // leaving on purpose (not a dropped connection): the others don't wait for this device to come back
+        if (this.started) this.room.send("bye", {});
         this.room.leave();
         if (active === this) active = null;
     }
@@ -694,6 +713,7 @@ export class NetSession {
         this.claims[playerId] = peerId;
         // the season first, so the new device has it by the time the lobby says it's playing
         if (this.started && peerId !== this.room.selfId) {
+            this.provisional = false; // hosting for others now, not only from this device's own copy
             this.sendSnapshot(peerId);
             this.sendChatLog(playerId, peerId);
         }
@@ -701,15 +721,52 @@ export class NetSession {
     }
 
     private lobbyData() {
-        // applied: how far into the season this host is (two hosts: the one further on stays, see onLobby)
-        return { slots: this.slots, claims: this.claims, started: this.started, setup: this.setup, cast: this.setup ? this.cast : [], applied: this.applied };
+        return {
+            slots: this.slots,
+            claims: this.claims,
+            started: this.started,
+            setup: this.setup,
+            cast: this.setup ? this.cast : [],
+            // how far into the season this host is, and whether it's only hosting from its own copy (see outranks)
+            applied: this.applied,
+            provisional: this.provisional,
+            exHosts: this.exHosts,
+            exHostSeats: this.exHostSeats,
+        };
     }
 
-    // Two devices both hosting (one came back and thought it was alone): the one further into the season stays host,
-    // so nobody's sent back to an older copy. Level: the smaller id.
-    private outranks(applied: number, peerId: string, otherApplied: number, otherId: string): boolean {
-        if (applied !== otherApplied) return applied > otherApplied;
-        return peerId < otherId;
+    // A former host (gone too long, or left on purpose): never the host again.
+    private isExHost(peerId: string, claims: { [id: number]: string } = this.claims): boolean {
+        if (this.exHosts.includes(peerId)) return true;
+        return Object.keys(claims).some((id) => claims[Number(id)] === peerId && this.exHostSeats.includes(Number(id)));
+    }
+
+    // Two devices both hosting: which stays. Never a former host; then one hosting the season as everyone's been
+    // playing it over one hosting from its own copy; then the one further into the season, so nobody is ever sent
+    // back to an older copy; level: the smaller id.
+    private outranks(a: HostRank, b: HostRank): boolean {
+        if (a.ex !== b.ex) return !a.ex;
+        if (a.provisional !== b.provisional) return !a.provisional;
+        if (a.applied !== b.applied) return a.applied > b.applied;
+        return a.id < b.id;
+    }
+
+    private myRank(): HostRank {
+        return { id: this.room.selfId, applied: this.applied, provisional: this.provisional, ex: this.isExHost(this.room.selfId) };
+    }
+
+    private mergeExHosts(data: { exHosts?: unknown; exHostSeats?: unknown }) {
+        if (Array.isArray(data.exHosts)) data.exHosts.forEach((id) => typeof id === "string" && !this.exHosts.includes(id) && this.exHosts.push(id));
+        if (Array.isArray(data.exHostSeats))
+            data.exHostSeats.forEach((id) => typeof id === "number" && !this.exHostSeats.includes(id) && this.exHostSeats.push(id));
+    }
+
+    // The host has lost the job: noted, so they never get it back.
+    private retireHost(peerId: string) {
+        if (!this.exHosts.includes(peerId)) this.exHosts.push(peerId);
+        Object.keys(this.claims)
+            .filter((id) => this.claims[Number(id)] === peerId)
+            .forEach((id) => !this.exHostSeats.includes(Number(id)) && this.exHostSeats.push(Number(id)));
     }
 
     private broadcastLobby() {
@@ -718,6 +775,14 @@ export class NetSession {
     }
 
     private onPeerJoin(peerId: string) {
+        if (peerId === this.hostId && this.hostGraceTimer) {
+            // the host is back in time: still the host. Anything sent while they were gone didn't arrive: send it again
+            clearTimeout(this.hostGraceTimer);
+            this.hostGraceTimer = null;
+            this.settleAllProposals();
+            this.myReadyAt = -1;
+            this.notice = undefined;
+        }
         if (this.isHost) {
             this.room.send("lobby", this.lobbyData(), peerId);
             if (this.pauseState) this.room.send("pauseState", this.pauseState, peerId);
@@ -726,14 +791,41 @@ export class NetSession {
     }
 
     private onPeerLeave(peerId: string) {
-        if (peerId === this.hostId) {
-            // the host left: the device with the smallest id takes over
-            // (a device playing in the season, before one that's only watching)
-            const left = [this.room.selfId, ...this.room.peers()].filter((id) => id !== peerId).sort();
+        if (peerId === this.hostId && this.started && !this.gone.has(peerId)) {
+            // the host's connection dropped (a tab in the background, a train tunnel): they stay the host if they're
+            // back within a minute. Moves wait until then
+            clearTimeout(this.hostGraceTimer);
+            const wait = () => {
+                this.hostGraceTimer = setTimeout(() => {
+                    this.hostGraceTimer = null;
+                    if (this.hostId !== peerId || this.connected(peerId)) return;
+                    // it may be this device that's cut off, not the host: only once it's back can it tell
+                    if (!this.room.online()) return wait();
+                    this.replaceHost(peerId);
+                }, this.opts.hostGraceMs ?? 60000);
+            };
+            wait();
+            this.settleAllProposals();
+            this.notice = "The host's connection dropped. Waiting up to a minute for them to come back…";
+            this.emit();
+            return;
+        }
+        if (peerId === this.hostId) return this.replaceHost(peerId);
+        this.afterPeerLeft(peerId);
+    }
+
+    // The host is gone for good (left on purpose, or away too long): another device takes over, and the old host
+    // never gets it back.
+    private replaceHost(peerId: string) {
+        this.retireHost(peerId);
+        {
+            // the device with the smallest id takes over (a device playing in the season, before one that's only
+            // watching, and never a former host)
+            const left = [this.room.selfId, ...this.room.peers()].filter((id) => id !== peerId && !this.isExHost(id)).sort();
             const seated = Object.keys(this.claims)
                 .map((id) => this.claims[Number(id)])
                 .filter((id) => id !== peerId);
-            const next = left.find((id) => seated.includes(id)) || left[0];
+            const next = left.find((id) => seated.includes(id)) || left[0] || this.room.selfId;
             this.hostId = next;
             this.settleAllProposals();
             // Continue presses went to the old host: everyone presses again
@@ -744,9 +836,14 @@ export class NetSession {
             this.notice = "The host left.";
             if (next === this.room.selfId) {
                 this.isHost = true;
+                this.provisional = false;
                 this.notice = "The host left, so you're the host now. Keep this tab open!";
             }
         }
+        this.afterPeerLeft(peerId);
+    }
+
+    private afterPeerLeft(peerId: string) {
         if (this.isHost) {
             Object.keys(this.claims).forEach((id) => {
                 if (this.claims[Number(id)] === peerId) delete this.claims[Number(id)];
@@ -774,6 +871,7 @@ export class NetSession {
         const save = migrateSave(deserialize<any>(this.fallbackJson));
         if (!save) return;
         this.isHost = true;
+        this.provisional = true;
         this.hostId = this.room.selfId;
         this.started = true;
         this.slots = slotsOf(save);
@@ -832,6 +930,11 @@ export class NetSession {
                     this.checkHash();
                 }
                 return;
+            case "bye":
+                this.gone.add(from);
+                return;
+            case "ahead":
+                return this.onAhead(data as Snapshot, from);
             case "snapReq":
                 if (!this.isHost || !this.started) return;
                 if (data && data.hard) return this.hardResync();
@@ -875,22 +978,35 @@ export class NetSession {
         data: { slots: Slot[]; claims: { [id: number]: string }; started: boolean; setup?: LobbySetup | null; cast?: CastCard[] },
         from: string
     ) {
-        const theirs = typeof (data as any).applied === "number" ? (data as any).applied : 0;
+        const extra = data as { applied?: unknown; provisional?: unknown; exHosts?: unknown; exHostSeats?: unknown };
+        this.mergeExHosts(extra);
+        const theirs: HostRank = {
+            id: from,
+            applied: typeof extra.applied === "number" ? extra.applied : 0,
+            provisional: !!extra.provisional,
+            ex: this.isExHost(from, data.claims),
+        };
         let demoted = false;
         if (this.isHost && from !== this.room.selfId) {
-            // two hosts (both thought they were alone): the one further into the season stays host, and tells
+            // two hosts (both thought they were alone, or one came back too late): one stays host, and tells
             // everyone, so devices that listened to the other one come back
-            if (this.outranks(this.applied, this.room.selfId, theirs, from)) {
+            if (this.outranks(this.myRank(), theirs)) {
                 this.broadcastLobby();
                 return;
             }
             this.isHost = false;
+            this.provisional = false;
             demoted = true;
-        } else if (!this.isHost && this.started && this.hostId && from !== this.hostId && this.connected(this.hostId)) {
-            // someone else claiming to host while ours is still here: only one further on than ours takes over
-            if (theirs < this.applied) return;
+        } else if (!this.isHost && this.hostId && from !== this.hostId) {
+            // someone else says they're hosting. A former host never is; and while ours is still here (or might come
+            // back), only one that outranks ours takes over
+            if (theirs.ex) return;
+            const ours: HostRank = { id: this.hostId, applied: this.applied, provisional: false, ex: this.isExHost(this.hostId) };
+            if ((this.connected(this.hostId) || this.hostGraceTimer) && this.started && !this.outranks(theirs, ours)) return;
         }
         clearTimeout(this.hostWaitTimer);
+        clearTimeout(this.hostGraceTimer);
+        this.hostGraceTimer = null;
         // the seat this device had: after a dropped connection the host may have let it go, so claim it back
         const had = this.localPlayerId;
         if (had !== null && this.started) this.wantPlayerId = had;
@@ -903,8 +1019,14 @@ export class NetSession {
         this.started = data.started || this.started;
         const mine = this.localPlayerId;
         if (demoted && this.started && this.controller) {
-            // this device hosted from an older copy: take the season as the real host has it
-            this.room.send("snapReq", { hard: false }, from);
+            // this device hosted from an older copy (or was away while the game went on): take the season as the
+            // host has it. (If this device is further on, the host takes it from here: see "ahead")
+            // A former host's own moves while it was cut off went nowhere: its copy never wins
+            if (this.applied > theirs.applied && !this.isExHost(this.room.selfId)) this.sendAhead(from);
+            else this.room.send("snapReq", { hard: false }, from);
+        } else if (this.started && this.controller && this.applied > theirs.applied && !this.isExHost(this.room.selfId)) {
+            // a new host that's behind this device (it missed a move before the old host went): it catches up from here
+            this.sendAhead(from);
         }
         if (mine === null && this.wantPlayerId !== null && !this.connected(this.claims[this.wantPlayerId])) {
             this.room.send("claim", { playerId: this.wantPlayerId }, from);
@@ -931,6 +1053,22 @@ export class NetSession {
     private sendSnapshot(peerId: string) {
         const snap: Snapshot = { json: this.lastSavedJson, log: this.log.map(toWireInput), seq: this.applied, stamps: this.stamps() };
         this.room.send("snap", snap, peerId);
+    }
+
+    // This device is further into the season than the host: it sends its copy, so the latest one is what's kept.
+    private sendAhead(hostId: string) {
+        this.room.send("ahead", this.currentSnapshot(), hostId);
+    }
+
+    // The host: a player's device is further on. Take its copy, and everyone reloads from it.
+    private onAhead(snap: Snapshot, from: string) {
+        if (!this.isHost || !snap || typeof snap.seq !== "number" || snap.seq <= this.applied) return;
+        if (!Object.keys(this.claims).some((id) => this.claims[Number(id)] === from)) return; // only a player's device
+        if (this.isExHost(from)) return; // a former host's moves while cut off from everyone never count
+        this.loadSnapshot(snap.json, (snap.log || []).map(fromWireInput), snap.seq, snap.stamps);
+        this.lastHardResyncAt = 0;
+        this.hardResync();
+        this.broadcastLobby();
     }
 
     // Everyone (the host too) rebuilds from the host's last save, so every device takes exactly the same path.

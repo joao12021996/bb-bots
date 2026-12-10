@@ -6,10 +6,11 @@ import { useAnimationFrame } from "./compUi";
 import { clamp, gaussian, Rand, sample, seededRand, shuffled } from "./random";
 
 // ---------------- Who's Missing? ----------------
-// A line-up of houseguests' faces flashes up; then one of them is gone. Who's missing? The line-ups get longer
-// and the looks get shorter.
+// A line-up of houseguests' faces flashes up; then one of them is gone. Who's missing? The line-ups get longer,
+// with the same time to study each.
 
 export const MISSING_ROUNDS = 8;
+export const MISSING_LOOK_MS = 4000; // how long each line-up is up
 
 export interface MissingRound {
     lineup: number[]; // houseguest ids, in the order shown
@@ -26,7 +27,7 @@ export function missingRounds(rand: Rand, houseguests: { id: number }[]): Missin
         const lineup = sample(rand, ids, size);
         const missing = lineup[Math.floor(rand() * lineup.length)];
         const decoys = sample(rand, ids.filter((id) => !lineup.includes(id)), 3);
-        return { lineup, missing, options: shuffled(rand, [missing, ...decoys]), lookMs: Math.max(2500, 5000 - 300 * round) }; // 5s to study the first line-up, under 3s by the last
+        return { lineup, missing, options: shuffled(rand, [missing, ...decoys]), lookMs: MISSING_LOOK_MS }; // the same time to study every line-up
     });
 }
 
@@ -135,7 +136,7 @@ export const WhosMissingComp: CompDefinition = {
     name: "Who's Missing?",
     emoji: "🫥",
     kind: "memory",
-    rules: `A line-up of houseguests flashes up, then one of them is gone. Who's missing? ${MISSING_ROUNDS} rounds; the line-ups get longer and the looks get shorter. Most right wins.`,
+    rules: `A line-up of houseguests flashes up, then one of them is gone. Who's missing? ${MISSING_ROUNDS} rounds; the line-ups get longer, with the same few seconds to study each one. Most right wins.`,
     maxSeconds: MISSING_ROUNDS * 12 + 10,
     Component: WhosMissing,
     simulate: simulateWhosMissing,

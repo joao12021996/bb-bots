@@ -1164,6 +1164,114 @@ describe("real time", () => {
         expect(prompt(back).kind).toBe("gameOver");
     });
 
+    it("a host whose connection drops is still the host if they're back within a minute", () => {
+        const { hub, host, clients } = setup(8, [0, 3, 5], 13);
+        for (let i = 0; i < 30; i++) step(hub, [host, ...clients]);
+        hub.drop("h");
+        hub.flush();
+        // everyone waits for them: nobody else takes over
+        jest.advanceTimersByTime(50000);
+        expect(clients.filter((c) => c.amHost)).toEqual([]);
+        expect(clients[0].status$.value.notice).toMatch(/Waiting up to a minute/);
+        hub.restore("h");
+        hub.flush();
+        jest.advanceTimersByTime(20000);
+        hub.flush();
+        const all = [host, ...clients];
+        expect(all.filter((s) => s.amHost)).toEqual([host]);
+        expect(host.localPlayerId).toBe(0);
+        settle(hub, host);
+        expectInSync(all);
+        let guard = 0;
+        while (guard++ < 5000 && step(hub, all)) if (guard % 25 === 0) settle(hub, host);
+        settle(hub, host);
+        expectInSync(all);
+        expect(prompt(host).kind).toBe("gameOver");
+    });
+
+    it("a host gone more than a minute is replaced, and back later catches up from the others without hosting again", () => {
+        const { hub, host, clients } = setup(8, [0, 3, 5], 13);
+        for (let i = 0; i < 30; i++) step(hub, [host, ...clients]);
+        hub.drop("h");
+        hub.flush();
+        jest.advanceTimersByTime(61000);
+        hub.flush();
+        const now = clients.find((c) => c.amHost)!;
+        expect(clients.filter((c) => c.amHost)).toEqual([now]);
+        // the game goes on without them
+        for (let i = 0; i < 20; i++) step(hub, clients);
+        settle(hub, now);
+        const ahead = now.appliedInputs;
+        // back (the same tab): not the host any more, and their copy catches up from the new host
+        hub.restore("h");
+        hub.flush();
+        jest.advanceTimersByTime(1000);
+        hub.flush();
+        const all = [host, ...clients];
+        expect(all.filter((s) => s.amHost)).toEqual([now]);
+        expect(host.localPlayerId).toBe(0);
+        settle(hub, now);
+        expect(now.appliedInputs).toBeGreaterThanOrEqual(ahead);
+        expectInSync(all);
+        // and the new host leaving doesn't hand it back to them
+        now.leave();
+        hub.flush();
+        const rest = all.filter((s) => s !== now);
+        const next = rest.find((s) => s.amHost)!;
+        expect(next).toBeDefined();
+        expect(next).not.toBe(host);
+        expect(rest.filter((s) => s.amHost)).toEqual([next]);
+        let guard = 0;
+        while (guard++ < 5000 && step(hub, rest)) if (guard % 25 === 0) settle(hub, next);
+        settle(hub, next);
+        expectInSync(rest);
+        expect(prompt(host).kind).toBe("gameOver");
+    });
+
+    it("a player cut off for a long time doesn't take over: it was them who was gone, not the host", () => {
+        const { hub, host, clients } = setup(8, [0, 3, 5], 13);
+        for (let i = 0; i < 30; i++) step(hub, [host, ...clients]);
+        // c0's own connection drops: from where it is, everyone (the host too) has gone
+        hub.drop("c0");
+        hub.flush();
+        (clients[0] as any).onPeerLeave("h");
+        jest.advanceTimersByTime(120000);
+        expect(clients[0].amHost).toBe(false);
+        hub.restore("c0");
+        hub.flush();
+        jest.advanceTimersByTime(1000);
+        hub.flush();
+        const all = [host, ...clients];
+        expect(all.filter((s) => s.amHost)).toEqual([host]);
+        settle(hub, host);
+        expectInSync(all);
+    });
+
+    it("a host who leaves on purpose is replaced at once, and never hosts again", () => {
+        const { hub, host, clients } = setup(8, [0, 3, 5], 13);
+        for (let i = 0; i < 30; i++) step(hub, [host, ...clients]);
+        const copy = (host as any).lastSavedJson as string;
+        host.leave();
+        hub.flush();
+        const now = clients.find((c) => c.amHost)!;
+        expect(now).toBeDefined();
+        // back on a new page (a new device id), sorting first, sure it's alone: still not the host
+        const back = NetSession.join(hub.join("0"), "TEST", opts, { playerId: 0, json: copy });
+        (back as any).takeOverAlone(50, 1e9);
+        hub.flush();
+        jest.advanceTimersByTime(200);
+        hub.flush();
+        const all = [...clients, back];
+        expect(all.filter((s) => s.amHost)).toEqual([now]);
+        expect(back.localPlayerId).toBe(0);
+        // the new host goes too: the device that sorts first is the old host's, and it's passed over
+        now.leave();
+        hub.flush();
+        const rest = all.filter((s) => s !== now);
+        expect(back.amHost).toBe(false);
+        expect(rest.filter((s) => s.amHost).length).toBe(1);
+    });
+
     it("a returning device waits for the others before carrying on alone from its own copy", () => {
         const { hub, host, clients } = setup(8, [0, 3, 5], 13);
         for (let i = 0; i < 20; i++) step(hub, [host, ...clients]);

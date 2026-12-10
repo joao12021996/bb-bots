@@ -53,6 +53,8 @@ describe("watching the bots", () => {
         const controller = new PlayerModeController(save);
         const a = createAlliance(controller.gameState as any, controller.book, [1, 2, 3], "The Night Owls");
         a.target = 5;
+        // day one: nobody feels anything yet (forming the alliance can warm its members to each other)
+        controller.gameState.houseguests.forEach((hg) => Object.keys(hg.relationships).forEach((k) => (hg.relationships[Number(k)] = 0)));
         const div = document.createElement("div");
         act(() => {
             ReactDOM.render(<InsideHouse controller={controller} />, div);
