@@ -19,6 +19,7 @@ import { PackingDayComp } from "./packingDay";
 import { StopTheClockComp } from "./stopTheClock";
 import { WINE_CELLAR_ID, WineCellarComp } from "./wineCellar";
 import { BalanceBeamComp, BuzzerBashComp, WhoSaidItComp } from "./newComps";
+import { RhythmTapComp, WhosMissingComp } from "./freshComps";
 import { BBComicsComp, DaysQuizComp, FaceMorphComp, HideAndGoVetoComp, OtevComp, OverOrUnderComp } from "./iconicComps";
 import { HotHandsComp, LuckyDiceComp, MysteryDoorsComp, RollCallComp } from "./moreComps";
 
@@ -56,6 +57,8 @@ export const ALL_COMPS: CompDefinition[] = [
     TowerStackComp,
     BalanceBeamComp,
     PackingDayComp,
+    RhythmTapComp,
+    WhosMissingComp,
     // luck
     HigherOrLowerComp,
     BankOrBustComp,
