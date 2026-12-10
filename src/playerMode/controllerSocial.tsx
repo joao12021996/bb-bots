@@ -1269,6 +1269,12 @@ export abstract class ControllerSocial extends ControllerComps {
         if (gap > 1 && byThreat[0].id !== love && r() < this.strategy().threatVote) choice = { id: byThreat[0].id };
         // easy bots sometimes just vote with their gut
         if (r() < this.strategy().gut) choice = { id: leastLiked(noms).id };
+        // a player on the block next to a bot: the house would rather send the player home, unless the voter is
+        // their ally, close to them, or in love with them
+        const players = noms.filter(
+            (n) => this.isHuman(n) && n.id !== love && !this.allyIds(voter.id).includes(n.id) && (voter.relationships[n.id] ?? 0) < 0.4
+        );
+        if (!this.isHuman(getById(gs, choice.id)) && players.length > 0 && r() < this.strategy().humanVote) choice = { id: leastLiked(players).id };
         // a bot HoH's pawn: the HoH's allies and friends keep a real pawn safe, and vote out one it set up
         const room = this.state.week.room;
         if (room && !this.isHuman({ id: room.hohId }) && noms.length > 1) {

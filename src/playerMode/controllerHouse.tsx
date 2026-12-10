@@ -1160,11 +1160,11 @@ export abstract class ControllerHouse extends ControllerSocial {
                     const pick = pickOf(b);
                     if (pick === null || pick === undefined) say(b, chatLine("pickNone", key(b, "pick")));
                     else if (first === undefined || first === null) {
-                        say(b, chatLine("pick", key(b, "pick"), name(pick)));
+                        say(b, chatLine(this.offBlock(pick) ? "pickBackdoor" : "pick", key(b, "pick"), name(pick)));
                         first = pick;
                         firstBy = b;
                     } else if (pick === first) say(b, chatLine("pickAgree", key(b, "pick"), name(pick), this.player(firstBy).name));
-                    else say(b, chatLine("pickOther", key(b, "pick"), name(pick), this.player(firstBy).name));
+                    else say(b, chatLine(this.offBlock(pick) ? "pickOtherBackdoor" : "pickOther", key(b, "pick"), name(pick), this.player(firstBy).name));
                 });
                 break;
             }
@@ -1320,6 +1320,12 @@ export abstract class ControllerHouse extends ControllerSocial {
 
     // The bots get talking when the alliance gets together: one floats a name, the others agree or push back, and
     // someone passes on what they've heard.
+    // The nominations are in and `id` isn't on the block: going after them means a backdoor.
+    protected offBlock(id: number): boolean {
+        const noms = (this.state.week.nomineeIds || []).filter((n) => !this.player(n).isEvicted);
+        return noms.length >= 2 && !noms.includes(id);
+    }
+
     protected allianceBanter(
         a: Alliance,
         bots: number[],
@@ -1337,13 +1343,13 @@ export abstract class ControllerHouse extends ControllerSocial {
             say(lead, chatLine("open", key(lead, "open")));
             return;
         }
-        say(lead, `${chatLine("open", key(lead, "open"))} ${chatLine("pick", key(lead, "openPick"), name(leadPick))}`);
+        say(lead, `${chatLine("open", key(lead, "open"))} ${chatLine(this.offBlock(leadPick) ? "pickBackdoor" : "pick", key(lead, "openPick"), name(leadPick))}`);
         order.slice(1, 3).forEach((b) => {
             const pick = pickOf(b);
             if (pick === null) return;
             if (pick === leadPick) say(b, chatLine("pickAgree", key(b, "banter"), name(pick), this.player(lead).name));
             else {
-                say(b, chatLine("pickOther", key(b, "banter"), name(pick), this.player(lead).name));
+                say(b, chatLine(this.offBlock(pick) ? "pickOtherBackdoor" : "pickOther", key(b, "banter"), name(pick), this.player(lead).name));
                 // arguing it out moves them a little: apart if they can't agree, unless they get along
                 this.mutate((m) => shiftRelationship(m, lead, b, (this.player(lead).relationships[b] ?? 0) > 0.4 ? 0.01 : -0.02));
             }

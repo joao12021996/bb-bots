@@ -730,12 +730,13 @@ export abstract class ControllerCore {
     }
 
     // How strategically bots play: going after threats with their votes and nominations, or voting on feelings.
-    protected strategy(): { threatVote: number; threatNom: number; gut: number } {
+    // humanVote: how often a bot votes out a player on the block over a bot it has no reason to keep.
+    protected strategy(): { threatVote: number; threatNom: number; gut: number; humanVote: number } {
         const late = this.lateness();
-        if (this.difficulty === "easy") return { threatVote: 0.05 + 0.15 * late, threatNom: 0.15 + 0.25 * late, gut: 0.25 };
-        if (this.difficulty === "hard") return { threatVote: 0.3 + 0.4 * late, threatNom: 0.5 + 0.4 * late, gut: 0 };
-        if (this.difficulty === "cutthroat") return { threatVote: 0.5 + 0.4 * late, threatNom: 0.7 + 0.25 * late, gut: 0 };
-        return { threatVote: 0.15 + 0.3 * late, threatNom: 0.3 + 0.4 * late, gut: 0 };
+        if (this.difficulty === "easy") return { threatVote: 0.05 + 0.15 * late, threatNom: 0.15 + 0.25 * late, gut: 0.25, humanVote: 0.1 };
+        if (this.difficulty === "hard") return { threatVote: 0.3 + 0.4 * late, threatNom: 0.5 + 0.4 * late, gut: 0, humanVote: 0.45 };
+        if (this.difficulty === "cutthroat") return { threatVote: 0.5 + 0.4 * late, threatNom: 0.7 + 0.25 * late, gut: 0, humanVote: 0.6 };
+        return { threatVote: 0.15 + 0.3 * late, threatNom: 0.3 + 0.4 * late, gut: 0, humanVote: 0.3 };
     }
 
     // ---------- secret powers ----------

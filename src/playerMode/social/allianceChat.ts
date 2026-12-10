@@ -67,7 +67,10 @@ export function readGroupMessage(raw: string, mentioned: number[]): GroupIntent 
 }
 
 const LINES = {
-    pick: ["I say {a}.", "{a}. It's time.", "Honestly? {a}.", "My vote's for {a}.", "{a} has to go."],
+    pick: ["I say {a}.", "{a}. It's time.", "Honestly? {a}.", "I'd go after {a}.", "{a} has to go."],
+    // the nominations are in, but the one they want out isn't on the block
+    pickBackdoor: ["If the veto gets used, {a} goes up.", "Neither of them. I'd backdoor {a}.", "Honestly? {a}, if we can get them on the block."],
+    pickOtherBackdoor: ["I'd rather backdoor {a}.", "If the veto comes off, I want {a} up there, {b}.", "I hear you, {b}, but I'd put {a} up if we get the chance."],
     pickNone: ["I don't have anyone yet.", "I could go either way this week.", "No strong feelings yet. You tell me."],
     pickAgree: ["Same. {a}.", "Agreed, {a}.", "I'm with {b} on that. {a}.", "{a} works for me."],
     pickOther: ["I'd rather go after {a}.", "Not sure about that. What about {a}?", "I hear you, {b}, but {a} worries me more."],
