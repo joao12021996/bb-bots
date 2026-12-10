@@ -1,4 +1,5 @@
 import React from "react";
+import { MAP_MIN, MAP_MIN_ALL, MapEdge, RelationshipMap } from "./ui/relationshipMapData";
 import { memoryText, standout } from "./social/memories";
 import { exclude, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
 import { rng } from "../utils";
@@ -1023,6 +1024,62 @@ export abstract class ControllerHouse extends ControllerSocial {
         const moments = (s.moments = s.moments || []);
         if (moments.filter((m) => m.week === week && m.text.includes("bonded")).length >= 2) return;
         moments.push({ week, text: `${this.player(aId).name} and ${this.player(bId).name} bonded over ${interestName(interestId)}.` });
+    }
+
+    // The relationship map (see relationshipMap.tsx). Watching: everything, as it really is. A player: only what
+    // they know: how everyone seems to feel about them, the alliances they're in or have overheard, and what the
+    // whole house can see (showmances, feuds).
+    public relationshipMap(viewerId: number | null): RelationshipMap {
+        const gs = this.gameState;
+        const alive = nonEvictedHouseguests(gs);
+        const isIn = (id: number) => alive.some((hg) => hg.id === id);
+        const edges: MapEdge[] = [];
+        const has = (a: number, b: number) => edges.some((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+        const all = viewerId === null || this.watching;
+        if (all) {
+            alive.forEach((x, i) =>
+                alive.slice(i + 1).forEach((y) => {
+                    const v = x.relationships[y.id] ?? 0;
+                    if (Math.abs(v) >= MAP_MIN_ALL) edges.push({ a: x.id, b: y.id, value: v, kind: "feel" });
+                })
+            );
+        } else {
+            alive
+                .filter((hg) => hg.id !== viewerId)
+                .forEach((hg) => {
+                    const v = this.feelingOf(viewerId!, hg.id);
+                    if (Math.abs(v) >= MAP_MIN) edges.push({ a: viewerId!, b: hg.id, value: v, kind: "feel" });
+                });
+        }
+        const known = this.book.alliances.filter(
+            (a) => aliveMembers(gs, a).length >= 2 && (all || a.memberIds.includes(viewerId!) || this.overheardBy(viewerId!).includes(a.id))
+        );
+        if (!all)
+            known.forEach((a) => {
+                const ids = a.memberIds.filter(isIn);
+                ids.forEach((x, i) => ids.slice(i + 1).forEach((y) => !has(x, y) && edges.push({ a: x, b: y, value: 0.5, kind: "ally" })));
+            });
+        this.showmances
+            .filter((sm) => isIn(sm.a) && isIn(sm.b))
+            .forEach((sm) => {
+                const e = edges.find((x) => (x.a === sm.a && x.b === sm.b) || (x.a === sm.b && x.b === sm.a));
+                if (e) e.kind = "showmance";
+                else edges.push({ a: sm.a, b: sm.b, value: 0.6, kind: "showmance" });
+            });
+        this.rivalries
+            .filter((r) => isIn(r.a) && isIn(r.b))
+            .forEach((r) => {
+                const e = edges.find((x) => (x.a === r.a && x.b === r.b) || (x.a === r.b && x.b === r.a));
+                if (e) e.kind = "feud";
+                else edges.push({ a: r.a, b: r.b, value: -0.7, kind: "feud" });
+            });
+        return {
+            nodes: alive.map((hg) => ({ id: hg.id, name: hg.name, imageURL: hg.imageURL })),
+            edges,
+            alliances: known.map((a) => ({ id: a.id, name: a.name, memberIds: a.memberIds.filter(isIn) })),
+            everything: all,
+            viewerId: all ? null : viewerId,
+        };
     }
 
     // What `playerId` overheard since their last social time.

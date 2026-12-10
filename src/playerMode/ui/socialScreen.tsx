@@ -11,6 +11,7 @@ import { HOH } from "../terms";
 import { BotTalkPanel } from "./botTalkPanel";
 import { sessionFor } from "../net/netSession";
 import { blockStart, PlayerChatPanel, TextsBanner, unanswered, useSubject, useUnreadFrom } from "./playerChat";
+import { RelationshipMapView } from "./relationshipMap";
 
 const NO_CHAT = { value: [] as never[], subscribe: () => ({ unsubscribe: () => undefined }) };
 const NO_SESSION: any = { chat$: NO_CHAT, code: "" };
@@ -572,6 +573,12 @@ export function SocialScreen(props: SocialScreenProps) {
             <AllianceCount controller={controller} actorId={human.id} />
             <Overheard controller={controller} actorId={human.id} />
             <OverheardTalk controller={controller} actorId={human.id} />
+            <details className="bbb-card-box">
+                <summary className="bbb-card-title" style={{ cursor: "pointer" }}>
+                    🕸️ Your map of the house
+                </summary>
+                <RelationshipMapView map={controller.relationshipMap(human.id)} />
+            </details>
             <JuryWatch controller={controller} actorId={human.id} />
             {(fromPlayers.length > 0 || approachers.some((id) => !(mode.kind === "talk" && mode.botId === id))) && (
                 <div className="bbb-card-box">

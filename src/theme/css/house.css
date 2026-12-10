@@ -762,3 +762,107 @@
     margin: 6px 0 0;
     padding: 0;
 }
+
+/* ---------- the relationship map (relationshipMap.tsx) ---------- */
+/* blue <-> red, the diverging pair, stepped for each theme and checked against its card colour */
+:root {
+    --bbb-map-friend: #338ced;
+    --bbb-map-foe: #eb6263;
+}
+:root[data-theme="light"] {
+    --bbb-map-friend: #257de0;
+    --bbb-map-foe: #ec4647;
+}
+.bbb-map-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.bbb-map-filters .bbb-chip {
+    cursor: pointer;
+    color: var(--bbb-text);
+}
+.bbb-map-filters .bbb-chip.is-on {
+    border-color: var(--bbb-accent);
+    background: rgba(var(--bbb-ink), 0.12);
+    font-weight: 700;
+}
+.bbb-map-plot {
+    position: relative;
+    max-width: 440px;
+    margin: 0 auto;
+}
+.bbb-map-plot svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+.bbb-map-friend {
+    stroke: var(--bbb-map-friend);
+}
+.bbb-map-foe {
+    stroke: var(--bbb-map-foe);
+}
+.bbb-map-node {
+    cursor: pointer;
+}
+.bbb-map-ring {
+    fill: var(--bbb-card);
+    stroke: rgba(var(--bbb-ink), 0.25);
+    stroke-width: 2;
+}
+.bbb-map-ring.is-focus {
+    stroke: var(--bbb-accent);
+    stroke-width: 3;
+}
+.bbb-map-blank {
+    fill: var(--bbb-card-2);
+}
+.bbb-map-name {
+    font-size: 11px;
+    fill: var(--bbb-text);
+    /* a halo in the card colour, so a name stays readable over the lines */
+    stroke: var(--bbb-bg);
+    stroke-width: 3px;
+    paint-order: stroke;
+    stroke-linejoin: round;
+}
+.bbb-map-tip {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    transform: translateX(-50%);
+    max-width: 92%;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: var(--bbb-card-2);
+    border: 1px solid var(--bbb-border);
+    font-size: 0.82rem;
+    text-align: left;
+    pointer-events: none;
+}
+.bbb-map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 14px;
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--bbb-muted);
+}
+.bbb-map-list {
+    margin: 0;
+    padding-left: 0;
+    list-style: none;
+    font-size: 0.85rem;
+}
+.bbb-map-list li {
+    margin: 3px 0;
+}
+.bbb-map-note {
+    text-align: center;
+    font-size: 0.78rem;
+    margin-top: 4px;
+}

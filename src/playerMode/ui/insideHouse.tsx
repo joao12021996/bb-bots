@@ -6,6 +6,7 @@ import { PlayerModeController } from "../playerModeController";
 import { PERSONALITIES } from "../social/personality";
 import { POWERS } from "../social/powers";
 import { feelingLabel } from "../social/socialActions";
+import { RelationshipMapView } from "./relationshipMap";
 
 // How far someone has to be from neutral to be anyone's closest or coldest: more than any first impression.
 const STANDS_OUT = FIRST_IMPRESSION_MAX + 0.03;
@@ -70,6 +71,10 @@ export function InsideHouse(props: { controller: PlayerModeController }) {
                     ))}
                 </section>
             )}
+            <section>
+                <h4>🕸️ Relationship map</h4>
+                <RelationshipMapView map={controller.relationshipMap(null)} />
+            </section>
             <section>
                 <h4>🧠 How they're playing</h4>
                 <div className="bbb-inside-grid">
