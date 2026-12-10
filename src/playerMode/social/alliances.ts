@@ -23,6 +23,7 @@ export interface Alliance {
     met: boolean; // has met in the current social block
     positions?: { [memberId: number]: number | null }; // where everyone stood when the meeting ended
     discussed?: boolean; // a split meeting has already been talked out
+    splinterOf?: number; // broke off from this alliance, in secret (see botSplinters)
 }
 
 export interface AllianceBook {
@@ -762,6 +763,82 @@ export function botAllianceTime(
             );
         });
     return invites;
+}
+
+// ---------- splinters and double agents ----------
+
+// A few members of a big alliance who are close to each other, and cool on another member, quietly break off
+// into an alliance of their own to go after them. Bots only (a player is never in a splinter they didn't make).
+export function botSplinters(gs: MutableGameState, book: AllianceBook, humanIds: number[], rand: () => number, log?: (line: string) => void): Alliance[] {
+    const made: Alliance[] = [];
+    [...book.alliances].forEach((a) => {
+        const members = aliveMembers(gs, a);
+        if (members.length < 4 || rand() >= 0.12) return;
+        const bots = members.filter((m) => !humanIds.includes(m.id));
+        for (const leader of bots) {
+            if (alliancesOf(book, leader.id).length >= 3) continue;
+            // the one they'd turn on: someone in the alliance the leader doesn't like
+            const victim = members.filter((m) => m.id !== leader.id).sort((x, y) => leader.relationships[x.id] - leader.relationships[y.id])[0];
+            if (!victim || leader.relationships[victim.id] > -0.05) continue;
+            const crew = bots.filter((m) => m.id !== leader.id && m.id !== victim.id && leader.relationships[m.id] >= 0.35 && m.relationships[victim.id] < 0.2);
+            if (crew.length === 0) continue;
+            const ids = [leader.id, ...crew.slice(0, 2).map((m) => m.id)];
+            if (book.alliances.some((x) => sameMembers(x.memberIds, ids))) continue;
+            const splinter = createAlliance(gs, book, ids, randomAllianceName(book));
+            splinter.splinterOf = a.id;
+            splinter.target = victim.id;
+            splinter.targetWeek = gs.phase;
+            made.push(splinter);
+            if (log)
+                log(`🤫 ${leader.name} and ${listNames(crew.slice(0, 2).map((m) => m.name))} broke off from ${a.name} into a secret alliance, ${splinter.name}, to go after ${victim.name}.`);
+            return;
+        }
+    });
+    return made;
+}
+
+export interface Leak {
+    agentId: number; // the double agent
+    fromId: number; // the alliance whose plans got out
+    toId: number; // the alliance they were leaked to
+    targetId: number; // who the first one is after (a member of the second)
+    exposed: boolean; // caught: thrown out of the alliance they leaked from
+}
+
+// Double agents: someone in two alliances, where one is after a member of the other, tips off the side they like
+// better. It brings that side together against the other one; and now and then the leaker gets caught.
+export function doubleAgents(gs: MutableGameState, book: AllianceBook, humanIds: number[], rand: () => number): Leak[] {
+    const leaks: Leak[] = [];
+    nonEvictedHouseguests(gs)
+        .filter((hg) => !humanIds.includes(hg.id))
+        .forEach((agent) => {
+            const mine = alliancesOf(book, agent.id).filter((a) => aliveMembers(gs, a).length >= 2);
+            for (const from of mine) {
+                const target = from.target;
+                if (target === undefined || target === agent.id || getById(gs, target).isEvicted) continue;
+                const to = mine.find((b) => b.id !== from.id && b.memberIds.includes(target));
+                if (!to) continue;
+                // who they're really with: the side they like more
+                const liking = (a: Alliance) => {
+                    const others = aliveMembers(gs, a).filter((m) => m.id !== agent.id);
+                    return others.length ? others.reduce((sum, m) => sum + agent.relationships[m.id], 0) / others.length : 0;
+                };
+                if (liking(to) <= liking(from) || rand() >= 0.3) continue;
+                const outsiders = aliveMembers(gs, from).filter((m) => !to.memberIds.includes(m.id));
+                const insiders = aliveMembers(gs, to).filter((m) => m.id !== agent.id);
+                insiders.forEach((i) => outsiders.forEach((o) => shiftRelationship(gs, i.id, o.id, -0.05)));
+                insiders.forEach((i) => shiftRelationship(gs, i.id, agent.id, 0.04));
+                to.chemistry = clamp(to.chemistry + 0.03, 0, 1);
+                const exposed = rand() < 0.15;
+                if (exposed) {
+                    from.memberIds = from.memberIds.filter((id) => id !== agent.id);
+                    outsiders.forEach((o) => shiftRelationship(gs, o.id, agent.id, -0.15));
+                }
+                leaks.push({ agentId: agent.id, fromId: from.id, toId: to.id, targetId: target, exposed });
+                return; // one leak each, a block
+            }
+        });
+    return leaks;
 }
 
 // ---------- players' alliance moves ----------

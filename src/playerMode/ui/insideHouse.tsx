@@ -36,6 +36,9 @@ export function InsideHouse(props: { controller: PlayerModeController }) {
                     alliances.map(({ a, members }) => (
                         <p key={a.id}>
                             <b>{a.name}</b>: {listNames(members.map(name))}
+                            {a.splinterOf !== undefined && controller.book.alliances.some((x) => x.id === a.splinterOf) && (
+                                <> · 🤫 broke off from {controller.book.alliances.find((x) => x.id === a.splinterOf)!.name}</>
+                            )}
                             {a.target !== undefined && isIn(a.target) && (
                                 <>
                                     {" "}

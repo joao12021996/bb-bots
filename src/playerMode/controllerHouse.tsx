@@ -10,23 +10,7 @@ import { KNOCKOUT_ID } from "./comps/knockout";
 import { TAINTED_WINE_ID } from "./comps/taintedWine";
 import { compById, pickQuickComp } from "./comps";
 import { botSocialTime, shiftRelationship, socialFactor } from "./social/socialActions";
-import {
-    discussTarget,
-    meetingSplit,
-    Alliance,
-    aliveMembers,
-    botAllianceTime,
-    cleanName,
-    getAlliance,
-    holdMeeting,
-    leakAlliance,
-    leaveAlliance,
-    MoveOutcome,
-    mergeTwins,
-    proposeMerge,
-    currentTargets,
-    botSuggestion,
-} from "./social/alliances";
+import { aliveMembers, Alliance, botAllianceTime, botSplinters, botSuggestion, cleanName, currentTargets, discussTarget, doubleAgents, getAlliance, holdMeeting, leakAlliance, leaveAlliance, meetingSplit, mergeTwins, MoveOutcome, proposeMerge } from "./social/alliances";
 import { SpeechTone } from "./ui/speechPrompt";
 import { MEMORY_DUEL_ID } from "./comps/memoryDuel";
 import { PowerSlot } from "./social/powers";
@@ -793,6 +777,36 @@ export abstract class ControllerHouse extends ControllerSocial {
         s.houseTalk = [...(s.houseTalk || []), ...talks].slice(-HOUSE_TALK_KEEP);
     }
 
+    // Splinter alliances form in secret, and double agents tip off one alliance about another's plans (see
+    // botSplinters, doubleAgents). Players hear about a leak that reaches their alliance, and a leaker getting caught.
+    protected splintersAndLeaks(gs: MutableGameState) {
+        const s = this.state;
+        const rand = () => Math.abs(rng().randomFloat());
+        botSplinters(gs, s.book, s.humanIds, rand, this.watching ? (line) => this.watchNote(line) : undefined);
+        doubleAgents(gs, s.book, s.humanIds, rand).forEach((leak) => {
+            const from = s.book.alliances.find((a) => a.id === leak.fromId);
+            const to = s.book.alliances.find((a) => a.id === leak.toId);
+            if (!from || !to) return;
+            const agent = this.player(leak.agentId).name;
+            const w = `(week ${gs.phase})`;
+            to.memberIds
+                .filter((id) => s.humanIds.includes(id) && !this.player(id).isEvicted)
+                .forEach((pid) => {
+                    const target = pid === leak.targetId ? "you" : this.player(leak.targetId).name;
+                    this.tell([pid], `🕵️ ${agent} tipped off ${to.name}: ${from.name} is going after ${target}.`);
+                    this.noteIntel(pid, leak.agentId, `🕵️ Tipped off ${to.name} that ${from.name} is going after ${target} ${w}.`);
+                    const known = this.overheardBy(pid);
+                    if (!from.memberIds.includes(pid) && !known.includes(from.id)) s.overheard = { ...(s.overheard || {}), [pid]: [...known, from.id] };
+                });
+            if (leak.exposed)
+                this.tell(
+                    from.memberIds.filter((id) => s.humanIds.includes(id) && !this.player(id).isEvicted),
+                    `🐍 ${agent} got caught leaking ${from.name}'s plans to ${to.name}. They're out of ${from.name}.`
+                );
+            this.watchNote(`🕵️ ${agent} leaked ${from.name}'s plan (${this.player(leak.targetId).name}) to ${to.name}${leak.exposed ? ", and got caught" : ""}.`);
+        });
+    }
+
     // A player told two houseguests opposite things about something they love or hate. If those two are close,
     // they compare notes, and the lie comes out: both trust the player less.
     protected checkInterestLies(gs: MutableGameState) {
@@ -1498,6 +1512,7 @@ export abstract class ControllerHouse extends ControllerSocial {
                     { kind: "invite", fromId: invite.fromId, allianceId: invite.allianceId, name: invite.name },
                 ];
             });
+            this.splintersAndLeaks(gs);
             s.book.alliances.forEach((a) => {
                 a.met = false;
                 a.suggestions = {};
