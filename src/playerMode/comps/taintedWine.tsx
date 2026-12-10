@@ -14,8 +14,9 @@ export const STRIKES_OUT = 2;
 export const TAINTED_WINE_RULES =
     "Tainted Wine! Two houseguests take the stage, with two glasses, one of them tainted. Whoever pours knows which is which: they offer " +
     "one glass to the other and keep the other, and they can tell the truth about it or bluff. The other drinks what they're given or trades glasses. " +
-    `Then both drink, and whoever drank the tainted glass pours next. Drink the tainted wine ${STRIKES_OUT} times and you're out, and the next two take the stage. ` +
-    "Nobody goes up again until everyone has had a turn. Last one standing wins.";
+    `Then both drink, and whoever drank the tainted glass pours next. Drink the tainted wine ${STRIKES_OUT} times and you're out. ` +
+    "The first to go up is drawn at random and picks who they play. After that, the winner of each game picks who goes up next, and they pick " +
+    "who they play. Nobody goes up again until everyone has had a turn. Last one standing wins.";
 
 // what the pourer says about the glass they're offering
 export type Claim = "clean" | "tainted" | "none";

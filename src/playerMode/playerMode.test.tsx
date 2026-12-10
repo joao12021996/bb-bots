@@ -1924,6 +1924,7 @@ describe("tainted wine", () => {
                 if (!p || p.kind === "gameOver") break;
                 if (p.kind === "knockout" && p.name === "Tainted Wine") boards.push(p);
                 if (p.kind === "winePour" || p.kind === "wineDrink") asked.push(p.kind);
+                if (p.kind === "choose" && p.title.startsWith("Tainted Wine")) asked.push(p.title);
                 if (boards.length > 0 && boards[boards.length - 1].winnerId !== undefined) return { controller, boards, asked };
                 answer(controller, p, "random", "random");
             }
@@ -1943,6 +1944,49 @@ describe("tainted wine", () => {
         expect(controller.state.usedComps.filter((c) => c === TAINTED_WINE_ID).length).toBe(1);
         // one glass at a time
         boards.forEach((b) => expect(b.lines.filter((line) => line.includes("drank the tainted wine")).length).toBeLessThanOrEqual(1));
+        // the first to go up is drawn, and picks who they play; then each winner picks who goes next
+        const drawn = lines.filter((l) => l.includes("is drawn to go first"));
+        expect(drawn.length).toBe(1);
+        const goNext = lines.filter((l) => l.includes("to go next."));
+        expect(goNext.length).toBe(last.out.length - 1);
+        // whoever goes up pours first, and nobody goes up twice before everyone still in has been up
+        const stages = lines.filter((l) => l.includes("take the stage."));
+        expect(stages.length).toBe(last.out.length);
+        const up = (l: string) => l.match(/🎭 (\S+) and (\S+) take the stage/)!.slice(1, 3);
+        goNext.forEach((l, i) => {
+            const picked = l.match(/picks (\S+) to go next/)![1];
+            expect(up(stages[i + 1])[0]).toBe(picked);
+        });
+        const n = boards[0].remaining.length + boards[0].out.length;
+        const firstRound = stages.slice(0, Math.floor(n / 2)).flatMap(up);
+        expect(new Set(firstRound).size).toBe(firstRound.length);
+    });
+
+    it("a player who's up picks who they play", () => {
+        // the comp on its own, with the player in it: for some draw, they're up first and pick
+        let picked = false;
+        for (let seed = 1; seed <= 30 && !picked; seed++) {
+            const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(6), BigBrotherVanilla), [0]));
+            controller.state.seed = seed;
+            let prompt: Prompt | null = null;
+            controller.prompt$.subscribe((p) => (prompt = p));
+            (controller as any).runTaintedWine("HoH", [0, 1, 2, 3].map((id) => controller.player(id)), () => undefined);
+            for (let guard = 0; guard < 10; guard++) {
+                const p = prompt as Prompt | null;
+                if (!p) break;
+                if (p.kind === "choose") {
+                    expect(p.title).toBe("Tainted Wine: pick who you play");
+                    expect(p.actorId).toBe(0);
+                    expect(p.options.map((hg) => hg.id).sort()).toEqual([1, 2, 3]);
+                    picked = true;
+                    break;
+                }
+                if (p.kind === "knockout") p.onDone();
+                else if (p.kind === "handoff") p.next();
+                else break;
+            }
+        }
+        expect(picked).toBe(true);
     });
 
     it("bots read tells, and sharper bots read the pourer better", () => {

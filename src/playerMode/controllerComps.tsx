@@ -740,17 +740,17 @@ export abstract class ControllerComps extends ControllerCore {
         let lines: string[] = [TAINTED_WINE_RULES];
         let sip: Sip | undefined; // the glass drunk since the board was last shown
         let round = 0;
-        // the stage: the two on it. Pairs are drawn round by round (see Bracket)
-        const order = shuffled(noise, remaining);
-        const bracket = new Bracket(order);
-        let stage: [number, number] = [order[0], order[1]];
+        // the stage: the two on it, and who's been up and is still in (everyone else goes up before anyone goes again)
+        let stage: [number, number] = [remaining[0], remaining[1]];
+        let been: number[] = [];
+        let picks = 0;
         onWinner = this.compStarts(onWinner);
         this.noteStandIns(participants);
         const skillOf = (id: number) => (this.isHuman({ id }) ? 0.5 : this.botSkill(this.player(id), `${seed}`));
 
         const captions = () => {
             const c: { [id: number]: string } = {};
-            remaining.forEach((id) => (c[id] = !stage.includes(id) ? { through: "✅ through", bye: "🎟️ bye", waiting: "⏳ up later" }[bracket.status(id)] : strikes[id] === 0 ? "🎭 🍷 no sips" : `🎭 ☠️ ${strikes[id]}/${STRIKES_OUT}`));
+            remaining.forEach((id) => (c[id] = !stage.includes(id) ? (been.includes(id) ? "✅ played" : "⏳ up later") : strikes[id] === 0 ? "🎭 🍷 no sips" : `🎭 ☠️ ${strikes[id]}/${STRIKES_OUT}`));
             return c;
         };
         // as in the knockout: `stage` boards come after every glass, and are shown once
@@ -813,9 +813,7 @@ export abstract class ControllerComps extends ControllerCore {
             if (remaining.length === 1) return finish();
             // one glass at a time; whoever drank the tainted glass pours next, until one of them is out
             if (remaining.includes(victim)) return board(() => pourTurn(victim), undefined, `wine:${seed}:${round}:seen`);
-            bracket.won(other);
-            const next = nextUp();
-            board(() => pourTurn(next), undefined, `wine:${seed}:${round}:seen`);
+            board(() => pickNext(other), undefined, `wine:${seed}:${round}:seen`);
         };
 
         const offer = (pourerId: number, targetId: number) => {
@@ -863,21 +861,87 @@ export abstract class ControllerComps extends ControllerCore {
             );
         };
 
-        // The next two to take the stage (the first of them pours first), round by round: the winners go through
-        const nextUp = (): number => {
-            const up = bracket.next()!;
-            const pair = up.pair;
-            if (up.roundStart) lines.push(roundLine(up.roundStart, name));
-            stage = [pair[0], pair[1]];
+        // Who takes the stage next. The first to go up is drawn at random; after that, the winner of each game picks
+        // who goes up next. Whoever goes up picks who they play, and pours first. Those who haven't been up yet come
+        // first, both ways; once everyone still in has been up, everyone goes again.
+        const pick = (pickerId: number, key: string, options: number[], title: string, text: string, then: (id: number) => void) => {
+            if (options.length === 1) return then(options[0]);
+            const picker = this.player(pickerId);
+            if (!this.isHuman(picker)) {
+                // bots send up the houseguests they like least
+                const keyed = options.map((id) => ({ id, key: picker.relationships[id] + 0.2 * seededRand(hashcode(`${key}:${id}`))() }));
+                keyed.sort((x, y) => x.key - y.key);
+                return then(keyed[0].id);
+            }
+            this.decide<number>(
+                key,
+                (answer) =>
+                    board(() =>
+                        this.openly(pickerId, `${picker.name}, ${title.toLowerCase()}`, () =>
+                            this.show({
+                                kind: "choose",
+                                actorId: pickerId,
+                                title: `Tainted Wine: ${title.toLowerCase()}`,
+                                text,
+                                options: options.map((id) => this.player(id)),
+                                count: 1,
+                                confirmLabel: "Pick them",
+                                resolve: (ids) => answer(ids[0]),
+                            })
+                        )
+                    ),
+                then
+            );
+        };
+        const fresh = (exclude: number[]) => remaining.filter((id) => !been.includes(id) && !exclude.includes(id));
+        const pickNext = (winnerId: number | null) => {
+            picks++;
+            const key = `wine:${seed}:pick${picks}`;
+            const chooseOpponent = (upId: number) => {
+                const pool = fresh([upId]).length > 0 ? fresh([upId]) : remaining.filter((id) => id !== upId);
+                pick(
+                    upId,
+                    `${key}:against`,
+                    pool,
+                    "Pick who you play",
+                    "You're up: pick who you play against. You pour first. Everyone sees who you pick, and nobody likes being picked.",
+                    (opponentId) => {
+                        offered.push({ pourerId: upId, targetId: opponentId }); // picking someone is a shot at them
+                        startGame(upId, opponentId);
+                        pourTurn(upId);
+                    }
+                );
+            };
+            if (winnerId === null) {
+                const first = remaining[Math.floor(noise() * remaining.length)];
+                lines.push(`🎲 ${name(first)} is drawn to go first, and picks who to play against.`);
+                return board(() => chooseOpponent(first));
+            }
+            if (fresh([winnerId]).length === 0) been = []; // everyone still in has been up: they all go again
+            const pool = fresh([winnerId]).length > 0 ? fresh([winnerId]) : remaining.filter((id) => id !== winnerId);
+            pick(
+                winnerId,
+                `${key}:next`,
+                pool,
+                "Pick who goes next",
+                "You won your game, so you pick who goes up next. They pick who they play against.",
+                (upId) => {
+                    lines.push(`👉 ${name(winnerId)} picks ${name(upId)} to go next.`);
+                    board(() => chooseOpponent(upId));
+                }
+            );
+        };
+        const startGame = (a: number, b: number) => {
+            const pair = [a, b];
+            been = [...been.filter((id) => !pair.includes(id)), ...pair];
+            stage = [a, b];
             pair.forEach((id) => (strikes[id] = 0)); // a fresh game for both
             lines.push(`🎭 ${name(pair[0])} and ${name(pair[1])} take the stage. ${name(pair[0])} pours first.`);
-            return pair[0];
         };
 
         const pourTurn = (pourerId: number): void => offer(pourerId, stage[0] === pourerId ? stage[1] : stage[0]);
 
-        lines.push(`🎲 The draw: ${order.map(name).join(", ")}.`);
-        pourTurn(nextUp());
+        pickNext(null);
     }
 
     // Memory Duel: Concentration, as a knockout. Two at a time, round by round (see Bracket): the winner of each duel
