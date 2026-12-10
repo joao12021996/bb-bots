@@ -92,6 +92,8 @@ export interface WeekProgress {
     backdoor?: number; // a player HoH's backdoor plan: nominate pawns, and put this houseguest up once the veto's used
     spoke?: number[]; // nominees who have given their eviction-night speech
     wallDeals?: { hohId: number; toId: number }[]; // endurance deals: if `hohId` wins HoH, they owe `toId` safety
+    // bots with no preference between the nominees who were talked round: botId -> who they'll vote out, and who asked
+    voteLeads?: { [botId: number]: { targetId: number; byId: number } };
     intel?: { [askerId: number]: { [voterId: number]: number } }; // vote counting: what each voter said they'd do
     hinky?: { voterId: number; targetId: number }[]; // players whose vote went against the house
     exitShown?: number[]; // evicted players who've been told why they went home

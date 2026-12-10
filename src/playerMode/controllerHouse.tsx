@@ -1123,7 +1123,9 @@ export abstract class ControllerHouse extends ControllerSocial {
         const key = (botId: number, what: string) => `${s.seed}:${block}:${a.id}:${botId}:${n}:${what}`;
         const block_ = this.targetBlock();
         const exclude = this.targetExclude();
-        const pickOf = (botId: number) => botSuggestion(gs, a, botId, block_, exclude);
+        // with the final nominees set, a bot that doesn't mind which goes has no pick of its own
+        const pickOf = (botId: number) =>
+            block_ && this.undecided(gs, this.player(botId), block_.map((id) => this.player(id))) ? null : botSuggestion(gs, a, botId, block_, exclude);
         this.reseed(`allianceChat:${a.id}:${n}`);
         const rand = () => Math.abs(rng().randomFloat());
         const speakers = (max: number) => shuffled(rand, bots).slice(0, max);
@@ -1174,8 +1176,12 @@ export abstract class ControllerHouse extends ControllerSocial {
                     else if (noms.includes(b)) say(b, chatLine("voteSelf", key(b, "vote")));
                     else if (b === s.week.hohId) say(b, chatLine("voteHoh", key(b, "vote")));
                     else {
-                        const vote = this.intendedVote(gs, this.player(b), noms.map((id) => this.player(id))).id;
-                        say(b, chatLine("vote", key(b, "vote"), name(vote)));
+                        const nomHgs = noms.map((id) => this.player(id));
+                        const lead = (s.week.voteLeads || {})[b];
+                        if (this.undecided(gs, this.player(b), nomHgs)) {
+                            if (lead && noms.includes(lead.targetId)) say(b, chatLine("voteFollow", key(b, "vote"), name(lead.targetId), name(lead.byId)));
+                            else say(b, chatLine("voteUndecided", key(b, "vote")));
+                        } else say(b, chatLine("vote", key(b, "vote"), name(this.intendedVote(gs, this.player(b), nomHgs).id)));
                     }
                 });
                 break;
@@ -1279,8 +1285,15 @@ export abstract class ControllerHouse extends ControllerSocial {
                 }
                 const pitched = (chat.pitched = chat.pitched || []);
                 const trust = (b: number) => trustOf(this.ledger, b, actor.id);
+                const nomHgs = noms.map((id) => this.player(id));
                 speakers(3).forEach((b) => {
                     const bot = this.player(b);
+                    // no preference between the nominees: they'll take the player's word for it
+                    if (noms.length >= 2 && noms.includes(t) && this.undecided(gs, bot, nomHgs)) {
+                        say(b, chatLine("pitchFollow", key(b, "pitch"), name(t)));
+                        s.week.voteLeads = { ...(s.week.voteLeads || {}), [b]: { targetId: t, byId: actor.id } };
+                        return;
+                    }
                     const already = pickOf(b) === t;
                     if (!already && pitched.includes(`${b}:${t}`)) return; // heard it already this block
                     pitched.push(`${b}:${t}`);

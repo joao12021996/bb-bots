@@ -1552,10 +1552,12 @@ export class PlayerModeController extends ControllerHouse {
         const voters = exclude(nonEvictedHouseguests(gsAtStart), [chair, ...noms]);
         const votes: { [voterId: number]: number } = {};
         const botBetrayals: [number, number][] = [];
+        const followed: { [voterId: number]: string } = {}; // bots with no preference: why they voted as they did
         voters.forEach((voter) => {
             if (this.isHuman(voter)) return;
             const vote = this.intendedVote(gsAtStart, voter, noms);
             votes[voter.id] = vote.id;
+            if (vote.follow) followed[voter.id] = vote.follow;
             if (vote.betrayed !== undefined) botBetrayals.push([voter.id, vote.betrayed]);
         });
 
@@ -1580,7 +1582,7 @@ export class PlayerModeController extends ControllerHouse {
             Object.keys(votes)
                 .map(Number)
                 .filter((v) => !this.isHuman({ id: v }))
-                .forEach((v) => (voteWhy[v] = { t: votes[v], why: explainVote(ctx, v, votes[v], noms.map((n) => n.id)) }));
+                .forEach((v) => (voteWhy[v] = { t: votes[v], why: followed[v] || explainVote(ctx, v, votes[v], noms.map((n) => n.id)) }));
             if (this.watching)
                 this.announce(
                     "🔍 How the house voted",

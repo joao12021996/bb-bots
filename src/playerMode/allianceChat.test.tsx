@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MutableGameState } from "../model";
 import { newPlayerSave, PlayerModeController, Prompt, Step } from "./playerModeController";
 import { answer, newGame } from "./testing";
+import { seedRng } from "./seeding";
 import { botConversations } from "./social/houseTalk";
 import { createAlliance } from "./social/alliances";
 import { ALLIANCE_SUGGESTIONS, readGroupMessage } from "./social/allianceChat";
@@ -181,5 +182,66 @@ describe("bots talking to each other", () => {
         expect(new Set(talks.map((t) => t.kind)).size).toBeGreaterThan(3);
         expect(talks.some((t) => t.kind === "gossip")).toBe(true);
         talks.forEach((t) => t.lines.forEach((l) => expect(l.text).not.toMatch(/undefined|\{t\}|\bhe\b|\bshe\b|\bhis\b|\bher\b/i)));
+    });
+});
+
+describe("bots with no preference", () => {
+    // week 1 of a 10-houseguest season, HG5 HoH, the player (HG0) in "Trio" with HG3 and HG4, and two of HG1, HG2, HG6,
+    // HG7, HG9 on the block after the veto: a pair HG3 and HG8 both see as about the same threat
+    const build = (seed: number) => {
+        seedRng(`noPreference:${seed}`);
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        controller.state.seed = seed;
+        const gs = new MutableGameState(controller.gameState);
+        const trio = createAlliance(gs, controller.book, [0, 3, 4], "Trio");
+        controller.state.gameState = gs;
+        controller.state.week.hohId = 5;
+        controller.state.step = Step.SocialCampaign;
+        const c = controller as any;
+        const hg = (id: number) => c.player(id);
+        // everyone feels the same about everyone
+        for (let v = 0; v < 10; v++) for (let w = 0; w < 10; w++) if (v !== w) hg(v).relationships[w] = 0.1;
+        const pool = [1, 2, 6, 7, 9];
+        let pair: number[] = [];
+        pool.forEach((a) =>
+            pool.forEach((b) => {
+                if (pair.length === 0 && a < b && [3, 8].every((v) => c.undecided(c.gameState, hg(v), [hg(a), hg(b)]))) pair = [a, b];
+            })
+        );
+        controller.state.week.nomineeIds = pair;
+        const others = [0, 1, 2, 3, 4, 6, 7, 9].filter((v) => !pair.includes(v));
+        return { controller, c, trio, hg, pair, noms: pair.map(hg), others };
+    };
+    const onTheBlock = () => {
+        for (let seed = 1; seed <= 40; seed++) {
+            const built = build(seed);
+            if (built.pair.length === 2) return built;
+        }
+        throw new Error("no house with two nominees of about the same threat");
+    };
+
+    it("follows the rest of the house when it doesn't mind who goes", () => {
+        const { c, hg, pair, noms, others } = onTheBlock();
+        // everyone else but HG8 now has a preference
+        others.forEach((v) => (hg(v).relationships[pair[1]] = -0.2));
+        expect(c.undecided(c.gameState, hg(8), noms)).toBe(true);
+        const decided = others.filter((v) => !c.undecided(c.gameState, hg(v), noms) && v !== 0);
+        const against = (id: number) => decided.filter((v) => c.ownVote(c.gameState, hg(v), noms).id === id).length;
+        expect(against(pair[0])).not.toBe(against(pair[1]));
+        const vote = c.intendedVote(c.gameState, hg(8), noms);
+        expect(vote.id).toBe(against(pair[0]) > against(pair[1]) ? pair[0] : pair[1]);
+        expect(vote.follow).toMatch(/house/);
+    });
+
+    it("takes a player's word for it in the alliance chat, and says so", () => {
+        const { controller, c, trio, hg, pair, noms } = onTheBlock();
+        c.allianceMeetsNow = () => true;
+        c.socialStageOf = () => "alliance";
+        const target = `HG${pair[0]}`;
+        controller.allianceChat(trio.id, `we need to get ${target} out`);
+        expect(controller.state.week.voteLeads![3]).toEqual({ targetId: pair[0], byId: 0 });
+        expect(c.intendedVote(c.gameState, hg(3), noms).id).toBe(pair[0]);
+        const said = controller.allianceChat(trio.id, "who are you guys voting for?").filter((l) => l.fromId === 3);
+        said.forEach((l) => expect(l.text).toContain(target));
     });
 });

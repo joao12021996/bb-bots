@@ -25,9 +25,11 @@ import {
     Alliance,
     aliveMembers,
     allianceVote,
+    alliesOf,
     botVote,
     cleanName,
     createAlliance,
+    currentTargets,
     getAlliance,
     holdMeeting,
     overhearMeeting,
@@ -1239,9 +1241,64 @@ export abstract class ControllerSocial extends ControllerComps {
         return this.intendedVote(gs, getById(gs, voterId), nomineeIds.map((id) => getById(gs, id))).id;
     }
 
-    // How a bot means to vote: its usual vote, unless it gave its word to the nominee it would vote out.
+    // How a bot means to vote. One with no preference between the nominees lets others decide: whoever talked them
+    // round (see voteLeads), or else the rest of the house; `follow` says which, for the vote's explanation.
+    protected intendedVote(gs: GameState, voter: Houseguest, noms: Houseguest[]): { id: number; betrayed?: number; follow?: string } {
+        const own = this.ownVote(gs, voter, noms);
+        if (!this.undecided(gs, voter, noms)) return own;
+        const lead = (this.state.week.voteLeads || {})[voter.id];
+        if (lead && noms.some((n) => n.id === lead.targetId)) {
+            const by = this.isHuman({ id: lead.byId }) ? getById(gs, lead.byId).name : "an ally";
+            return { id: lead.targetId, follow: `they didn't mind either way, and ${by} asked them to` };
+        }
+        const house = this.houseLean(gs, voter, noms);
+        return house !== undefined ? { id: house, follow: "they didn't mind either way, so they voted with the house" } : own;
+    }
+
+    // A bot with nothing riding on this vote: it isn't a player, it has no ally, showmance, target or promise on the
+    // block, the HoH isn't counting on it, nobody's a much bigger threat, and it feels about the same about every nominee.
+    public undecided(gs: GameState, voter: Houseguest, noms: Houseguest[]): boolean {
+        if (this.isHuman(voter) || noms.length < 2) return false;
+        const p = this.personalities[voter.id];
+        if (p === "villain" || p === "wildcard") return false;
+        const ids = noms.map((n) => n.id);
+        const love = partnerOf(this.showmances, voter.id);
+        if (love !== undefined && ids.includes(love)) return false;
+        const allies = alliesOf(this.book, voter.id);
+        if (ids.some((id) => allies.has(id))) return false;
+        if (currentTargets(this.book, gs, voter.id).some((id) => ids.includes(id))) return false;
+        if (promisedVotes(this.ledger, voter.id, gs.phase).some((id) => ids.includes(id))) return false;
+        if ((this.state.week.voteFavours || []).some((f) => f.botId === voter.id)) return false;
+        const room = this.state.week.room;
+        if (room && (room.pawnTrap || []).length > 0 && (this.allyIds(room.hohId).includes(voter.id) || (voter.relationships[room.hohId] ?? 0) > 0.25))
+            return false;
+        const feel = ids.map((id) => voter.relationships[id] ?? 0);
+        if (Math.max(...feel) - Math.min(...feel) >= 0.15) return false;
+        const scores = threatScoresFor(gs, this.state.history, voter);
+        const threat = ids.map((id) => (scores[id] ? scores[id].score : 0));
+        return Math.max(...threat) - Math.min(...threat) <= 1;
+    }
+
+    // Where the rest of the house is going: the nominee most of the bots who do have a preference mean to vote out.
+    // Undefined when nobody has one, or it's a tie.
+    protected houseLean(gs: GameState, voter: Houseguest, noms: Houseguest[]): number | undefined {
+        const ids = noms.map((n) => n.id);
+        const chair = this.state.week.overthrowBy !== undefined ? this.state.week.overthrowBy : this.state.week.hohId;
+        const tally: { [id: number]: number } = {};
+        nonEvictedHouseguests(gs)
+            .filter((hg) => hg.id !== voter.id && hg.id !== chair && !ids.includes(hg.id) && !this.isHuman(hg) && !this.undecided(gs, hg, noms))
+            .forEach((hg) => {
+                const v = this.ownVote(gs, hg, noms).id;
+                tally[v] = (tally[v] || 0) + 1;
+            });
+        const best = Math.max(0, ...Object.values(tally));
+        const top = ids.filter((id) => tally[id] === best);
+        return best > 0 && top.length === 1 ? top[0] : undefined;
+    }
+
+    // A bot's own vote: its usual vote, unless it gave its word to the nominee it would vote out.
     // Seeded per voter and week, so asking now and voting later agree (unless the house has changed).
-    protected intendedVote(gs: GameState, voter: Houseguest, noms: Houseguest[]): { id: number; betrayed?: number } {
+    protected ownVote(gs: GameState, voter: Houseguest, noms: Houseguest[]): { id: number; betrayed?: number } {
         seedRng(`${this.state.seed}:${gs.phase}:vote:${voter.id}`);
         const r = () => Math.abs(rng().randomFloat());
         const base = botVote(gs, this.book, voter, noms);
