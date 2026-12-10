@@ -1289,6 +1289,7 @@ describe("leaving an alliance, then nominating one of its members", () => {
             getById(gs, m).relationships[0] = 0.5;
             getById(gs, 0).relationships[m] = 0.5;
         });
+        getById(gs, 5).relationships[0] = 0; // neutral to start with, whatever the random cast
         controller.state.gameState = new GameState(gs);
         const out = (controller as any).mutate((g: MutableGameState) => leaveAlliance(g, controller.state.book, a, 0));
         expect(out.text).toContain("You left Night Owls");

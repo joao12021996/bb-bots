@@ -311,7 +311,14 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                 ) : a.met ? (
                     <Subtle>{a.name} already met this round.</Subtle>
                 ) : myPick !== undefined ? (
-                    <Subtle>You've made your pick. Waiting on the others.</Subtle>
+                    <Subtle>
+                        {(() => {
+                            const later = controller.allianceWaitingOn(a, me.id).map((id) => controller.player(id).name);
+                            return later.length > 0
+                                ? `Your pick is in. ${a.name} meets once ${later.join(" and ")} ${later.length === 1 ? "has" : "have"} had their say: you don't need to wait, press Done when you're finished.`
+                                : `Your pick is in. ${a.name} meets at the end of social time: press Done when you're finished.`;
+                        })()}
+                    </Subtle>
                 ) : (
                     <div>
                         <div className="bbb-opinions">

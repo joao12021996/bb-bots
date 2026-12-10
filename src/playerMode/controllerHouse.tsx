@@ -673,13 +673,7 @@ export abstract class ControllerHouse extends ControllerSocial {
         a.suggestions[actor.id] = targetId;
         a.backupSuggestions = { ...(a.backupSuggestions || {}), [actor.id]: this.planBWeek && backupId !== targetId ? backupId : null };
         a.memberIds.forEach((m) => this.noteRead(actor.id, m)); // alliance time: you get a read on your allies
-        const by = this.socialTogether ? s.socialBy : undefined;
-        const later = by
-            ? // online: players in it who are still at it and haven't had their say
-              a.memberIds
-                  .filter((id) => id !== actor.id && by[id] && by[id].stage !== "done" && a.suggestions[id] === undefined)
-                  .map((id) => this.player(id))
-            : this.turnOrder.slice(s.socialTurn + 1).filter((p) => a.memberIds.includes(p.id));
+        const later = this.allianceWaitingOn(a, actor.id).map((id) => this.player(id));
         if (later.length > 0) {
             this.save();
             return [`Your pick is in. ${later.map((p) => p.name).join(" and ")} will weigh in before ${a.name} decides.`];
@@ -691,6 +685,18 @@ export abstract class ControllerHouse extends ControllerSocial {
         if (a.chemistry <= 0) this.dissolve(a);
         this.save();
         return result.lines;
+    }
+
+    // The players an alliance's meeting still waits on (besides `selfId`): online, those in it still at social or
+    // alliance time who haven't had their say; taking turns, those whose turn is still to come.
+    public allianceWaitingOn(a: Alliance, selfId: number): number[] {
+        const s = this.state;
+        const by = this.socialTogether ? s.socialBy : undefined;
+        if (by) return a.memberIds.filter((id) => id !== selfId && by[id] && by[id].stage !== "done" && a.suggestions[id] === undefined);
+        return this.turnOrder
+            .slice(s.socialTurn + 1)
+            .filter((p) => a.memberIds.includes(p.id))
+            .map((p) => p.id);
     }
 
     // A split alliance meeting: the player argues for a target, or goes along with the alliance's pick.

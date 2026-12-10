@@ -11,6 +11,7 @@ import { Sip } from "./comps/wineSip";
 import { CompLimits, pickQuickComp, pickWeeklyComp } from "./comps";
 import { sample, seededRand } from "./comps/random";
 import { listNames } from "../utils/listStrings";
+import { Bracket, roundLine } from "./comps/bracket";
 import { CompResult, LiveScore, settleResults, tiedForFirst } from "./comps/compRunner";
 import { shiftRelationship } from "./social/socialActions";
 import { botGuess, closestGuesses, makeTiebreaker, TiebreakGuess } from "./comps/tiebreaker";
@@ -739,10 +740,9 @@ export abstract class ControllerComps extends ControllerCore {
         let lines: string[] = [TAINTED_WINE_RULES];
         let sip: Sip | undefined; // the glass drunk since the board was last shown
         let round = 0;
-        // the stage: the two on it, who's still to go up this time round, and who's been up and is still in
+        // the stage: the two on it. Pairs are drawn round by round (see Bracket)
         const order = shuffled(noise, remaining);
-        let waiting = [...order];
-        let been: number[] = [];
+        const bracket = new Bracket(order);
         let stage: [number, number] = [order[0], order[1]];
         onWinner = this.compStarts(onWinner);
         this.noteStandIns(participants);
@@ -750,7 +750,7 @@ export abstract class ControllerComps extends ControllerCore {
 
         const captions = () => {
             const c: { [id: number]: string } = {};
-            remaining.forEach((id) => (c[id] = !stage.includes(id) ? (been.includes(id) ? "✅ played" : "⏳ up later") : strikes[id] === 0 ? "🎭 🍷 no sips" : `🎭 ☠️ ${strikes[id]}/${STRIKES_OUT}`));
+            remaining.forEach((id) => (c[id] = !stage.includes(id) ? { through: "✅ through", bye: "🎟️ bye", waiting: "⏳ up later" }[bracket.status(id)] : strikes[id] === 0 ? "🎭 🍷 no sips" : `🎭 ☠️ ${strikes[id]}/${STRIKES_OUT}`));
             return c;
         };
         // as in the knockout: `stage` boards come after every glass, and are shown once
@@ -813,7 +813,7 @@ export abstract class ControllerComps extends ControllerCore {
             if (remaining.length === 1) return finish();
             // one glass at a time; whoever drank the tainted glass pours next, until one of them is out
             if (remaining.includes(victim)) return board(() => pourTurn(victim), undefined, `wine:${seed}:${round}:seen`);
-            been.push(other);
+            bracket.won(other);
             const next = nextUp();
             board(() => pourTurn(next), undefined, `wine:${seed}:${round}:seen`);
         };
@@ -863,18 +863,11 @@ export abstract class ControllerComps extends ControllerCore {
             );
         };
 
-        // The next two to take the stage (the first of them pours first). Those who haven't been up go first;
-        // once everyone has, everyone still in goes round again.
+        // The next two to take the stage (the first of them pours first), round by round: the winners go through
         const nextUp = (): number => {
-            if (waiting.length === 0) {
-                waiting = order.filter((id) => been.includes(id));
-                been = [];
-            }
-            let pair: number[];
-            if (waiting.length >= 2) pair = waiting.slice(0, 2);
-            else pair = [waiting[0], been[0]]; // odd one left: they face whoever's been waiting longest
-            waiting = waiting.filter((id) => !pair.includes(id));
-            been = been.filter((id) => !pair.includes(id));
+            const up = bracket.next()!;
+            const pair = up.pair;
+            if (up.roundStart) lines.push(roundLine(up.roundStart, name));
             stage = [pair[0], pair[1]];
             pair.forEach((id) => (strikes[id] = 0)); // a fresh game for both
             lines.push(`🎭 ${name(pair[0])} and ${name(pair[1])} take the stage. ${name(pair[0])} pours first.`);
@@ -887,8 +880,8 @@ export abstract class ControllerComps extends ControllerCore {
         pourTurn(nextUp());
     }
 
-    // Memory Duel: Concentration, king of the hill. Two at a time, in a drawn order: the winner of each duel faces
-    // the next challenger, and the loser is out. Players turn over one card at a time, each card saved as it's
+    // Memory Duel: Concentration, as a knockout. Two at a time, round by round (see Bracket): the winner of each duel
+    // goes through, and the loser is out. Players turn over one card at a time, each card saved as it's
     // turned over; bots turn theirs over from the comp's seed, so a reload replays the comp exactly.
     protected runMemoryDuel(title: string, participants: Houseguest[], onWinner: (id: number, worstFirst: number[]) => void) {
         const s = this.state;
@@ -900,12 +893,10 @@ export abstract class ControllerComps extends ControllerCore {
         const out: number[] = [];
         const wins: { [id: number]: number } = {};
         queue.forEach((id) => (wins[id] = 0));
-        let lines: string[] = [
-            MEMORY_DUEL_RULES,
-            `🎲 The draw: ${queue.map(name).join(", ")}. ${name(queue[0])} and ${name(queue[1])} duel first.`,
-        ];
+        const bracket = new Bracket(queue);
+        const first = bracket.next()!;
+        let lines: string[] = [MEMORY_DUEL_RULES, `🎲 The draw: ${queue.map(name).join(", ")}.`, roundLine(first.roundStart!, name)];
         let champ = queue[0];
-        let next = 2;
         onWinner = this.compStarts(onWinner);
         this.noteStandIns(participants);
 
@@ -994,11 +985,13 @@ export abstract class ControllerComps extends ControllerCore {
                 out.push(l);
                 champ = w;
                 lines.push(`🃏 ${name(w)} beat ${name(l)}, ${scores[w]} pairs to ${scores[l]}. ${name(l)} is out!`);
+                bracket.won(w);
                 const onward = () => {
-                    if (next >= queue.length) return finish();
-                    const challenger = queue[next++];
-                    lines.push(`🃏 Next up: ${name(w)} vs ${name(challenger)}.`);
-                    duel(no + 1, w, challenger);
+                    const up = bracket.next();
+                    if (!up) return finish();
+                    if (up.roundStart) lines.push(roundLine(up.roundStart, name));
+                    lines.push(`🃏 Next up: ${name(up.pair[0])} vs ${name(up.pair[1])}.`);
+                    duel(no + 1, up.pair[0], up.pair[1]);
                 };
                 if (!humanIn) return onward();
                 const shownRecent = recent;
@@ -1033,7 +1026,7 @@ export abstract class ControllerComps extends ControllerCore {
             play();
         };
 
-        duel(1, queue[0], queue[1]);
+        duel(1, first.pair[0], first.pair[1]);
     }
 
     // A tie for first. A comp played in rounds goes to sudden death: the tied play on, a round at a time, until one
