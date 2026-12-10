@@ -158,3 +158,54 @@ describe("recent seasons", () => {
         div.remove();
     });
 });
+
+describe("the story's pictures", () => {
+    const { momentsOf, juryVoteOf } = require("./seasonStory");
+    const cast = Array.from({ length: 8 }, (_, i) => ({ name: `HG${i}`, imageURL: "" }));
+    const season: any = {
+        cast,
+        weeks: [
+            { hoh: 0, noms: [1, 3], pov: 2, evicted: [3], votes: [2, 3] }, // 2 saved itself? no: 2 saved 4 below
+            { hoh: 5, noms: [6, 7], breaker: 7, evicted: [6], votes: [4, 0] },
+        ],
+        placements: [1, 3, 2, 8, 5, 4, 7, 6],
+        winner: 0,
+        runnerUp: 2,
+        jury: [[4, 0], [5, 0], [1, 2]],
+        players: [0],
+        story: { weekNos: [1, 2], firstNoms: [[1, 4], [6, 7]], comps: [], diary: [], battleBack: { id: 4, week: 2 } },
+    };
+
+    it("finds the veto save, the backdoor, a close vote, the Block Breaker, a Battle Back and a unanimous vote", () => {
+        const one = momentsOf(season, 0);
+        expect(one).toEqual(
+            expect.arrayContaining([
+                { kind: "vetoSave", by: 2, saved: 4, replacement: 3 },
+                { kind: "backdoor", hoh: 0, target: 3 },
+                expect.objectContaining({ kind: "vote", close: true, unanimous: false }),
+            ])
+        );
+        const two = momentsOf(season, 1).map((m: any) => m.kind);
+        expect(two).toEqual(expect.arrayContaining(["breaker", "battleBack", "vote"]));
+        expect(two).not.toContain("vetoSave"); // the Block Breaker winner wasn't saved by the veto
+        expect(momentsOf(season, 5)).toEqual([]);
+    });
+
+    it("draws the jury vote, the winner first", () => {
+        expect(juryVoteOf(season)).toEqual([
+            { id: 0, jurors: [4, 5] },
+            { id: 2, jurors: [1] },
+        ]);
+        const div = document.createElement("div");
+        act(() => {
+            ReactDOM.render(<SeasonStoryView season={season} onClose={() => undefined} />, div);
+        });
+        // the story is drawn over the whole page
+        const book = document.querySelector(".bbb-story-overlay")!;
+        expect(book.querySelector(".bbb-story-jury-count")!.textContent).toBe("2 – 1");
+        expect(book.querySelectorAll(".bbb-story-moment").length).toBeGreaterThanOrEqual(5);
+        expect(book.textContent).toContain("HG2 saved HG4");
+        expect(book.textContent).toContain("Backdoored");
+        ReactDOM.unmountComponentAtNode(div);
+    });
+});

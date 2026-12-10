@@ -7,6 +7,7 @@ import { listNames } from "../utils/listStrings";
 
 export interface StoryChapter {
     key: string;
+    index?: number; // which of the season's weeks it is (see momentsOf); none for the finale
     label: string; // "Week 3", "Finale"
     title: string;
     paragraphs: string[];
@@ -162,6 +163,7 @@ export function writeStory(season: SharedSeason): SeasonStory {
         })();
         return {
             key: `week-${weekNo}`,
+            index: i,
             label: `Week ${weekNo}`,
             title,
             paragraphs: p,
@@ -236,4 +238,46 @@ export function writeStory(season: SharedSeason): SeasonStory {
         ...(ties > 0 ? [{ value: String(ties), label: ties === 1 ? "eviction decided by a tie" : "evictions decided by a tie" }] : []),
     ];
     return { title: winner !== undefined ? `The Season of ${name(winner)}` : "The Season", subtitle, facts, chapters, rows };
+}
+
+// ---------- the week's big moments, to draw (see seasonStoryView.tsx) ----------
+
+export type StoryMoment =
+    | { kind: "vetoSave"; by: number; saved: number; replacement?: number } // by === saved: they saved themselves
+    | { kind: "backdoor"; hoh?: number; target: number } // went up as the replacement, and went home
+    | { kind: "breaker"; id: number } // won the Block Breaker and came off the block
+    | { kind: "battleBack"; id: number }
+    | { kind: "vote"; tally: { id: number; votes: number }[]; close: boolean; unanimous: boolean };
+
+// What's worth a picture in week `k` of the season (as `season.weeks`).
+export function momentsOf(season: SharedSeason, k: number): StoryMoment[] {
+    const w = season.weeks[k];
+    if (!w) return [];
+    const out: StoryMoment[] = [];
+    const first = (season.story && season.story.firstNoms[k]) || w.noms;
+    const saved = first.filter((id) => !w.noms.includes(id) && id !== w.breaker);
+    const added = w.noms.filter((id) => !first.includes(id));
+    if (w.pov !== undefined && saved.length > 0) out.push({ kind: "vetoSave", by: w.pov, saved: saved[0], replacement: added[0] });
+    w.evicted.filter((id) => added.includes(id)).forEach((id) => out.push({ kind: "backdoor", hoh: w.hoh, target: id }));
+    if (w.breaker !== undefined && first.includes(w.breaker)) out.push({ kind: "breaker", id: w.breaker });
+    const weekNo = season.story ? season.story.weekNos[k] : undefined;
+    const bb = season.story && season.story.battleBack;
+    if (bb && weekNo !== undefined && bb.week === weekNo) out.push({ kind: "battleBack", id: bb.id });
+    const total = w.votes.reduce((a, b) => a + b, 0);
+    if (total >= 2 && w.votes.length === w.noms.length) {
+        const tally = w.noms.map((id, i) => ({ id, votes: w.votes[i] })).sort((a, b) => b.votes - a.votes);
+        const close = tally.length > 1 && tally[0].votes - tally[1].votes <= 1;
+        const unanimous = tally.filter((t) => t.votes > 0).length === 1;
+        if (close || unanimous) out.push({ kind: "vote", tally, close, unanimous });
+    }
+    return out;
+}
+
+// The jury vote, by finalist, the winner first.
+export function juryVoteOf(season: SharedSeason): { id: number; jurors: number[] }[] {
+    const finalists = Array.from(new Set(season.jury.map(([, f]) => f)));
+    [season.winner, season.runnerUp].forEach((id) => id !== undefined && !finalists.includes(id) && finalists.push(id));
+    return finalists
+        .map((id) => ({ id, jurors: season.jury.filter(([, f]) => f === id).map(([j]) => j) }))
+        .sort((a, b) => (a.id === season.winner ? -1 : b.id === season.winner ? 1 : b.jurors.length - a.jurors.length));
 }

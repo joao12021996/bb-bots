@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { encodeSeason, seasonLink, SharedSeason } from "./seasonShare";
-import { SeasonStory, StoryChapter, writeStory } from "./seasonStory";
+import { juryVoteOf, momentsOf, SeasonStory, StoryChapter, writeStory } from "./seasonStory";
 import { ordinal } from "./career";
 
 // The season's story, as a book: a cover with the whole cast, a chapter a week, the finale and the numbers. It
@@ -64,6 +64,125 @@ function Stage(props: { season: SharedSeason; chapter: StoryChapter }) {
                         </div>
                     );
                 })}
+            </div>
+        </div>
+    );
+}
+
+// The week's big moments, drawn: a veto save, a backdoor, a Block Breaker, a Battle Back, a close (or unanimous) vote.
+function Moments(props: { season: SharedSeason; index: number }) {
+    const { season } = props;
+    const moments = momentsOf(season, props.index);
+    if (moments.length === 0) return null;
+    const name = (id: number) => (season.cast[id] ? season.cast[id].name : "");
+    return (
+        <div className="bbb-story-moments" aria-hidden="true">
+            {moments.map((m, i) => {
+                switch (m.kind) {
+                    case "vetoSave":
+                        return (
+                            <div key={i} className="bbb-story-moment">
+                                <div className="bbb-story-moment-faces">
+                                    <Portrait season={season} id={m.by} size="small" />
+                                    {m.by !== m.saved && (
+                                        <>
+                                            <span className="bbb-story-arrow">🏅➜</span>
+                                            <Portrait season={season} id={m.saved} size="small" />
+                                        </>
+                                    )}
+                                </div>
+                                <b>{m.by === m.saved ? `${name(m.by)} saved themselves` : `${name(m.by)} saved ${name(m.saved)}`}</b>
+                                {m.replacement !== undefined && <small>{name(m.replacement)} went up instead</small>}
+                            </div>
+                        );
+                    case "backdoor":
+                        return (
+                            <div key={i} className="bbb-story-moment is-dark">
+                                <div className="bbb-story-moment-faces">
+                                    <span className="bbb-story-arrow">🚪</span>
+                                    <Portrait season={season} id={m.target} size="small" out />
+                                </div>
+                                <b>Backdoored</b>
+                                <small>{m.hoh !== undefined ? `${name(m.hoh)} got ${name(m.target)} out` : `${name(m.target)} never saw it coming`}</small>
+                            </div>
+                        );
+                    case "breaker":
+                        return (
+                            <div key={i} className="bbb-story-moment">
+                                <div className="bbb-story-moment-faces">
+                                    <span className="bbb-story-arrow">🎬</span>
+                                    <Portrait season={season} id={m.id} size="small" />
+                                </div>
+                                <b>{name(m.id)} broke free</b>
+                                <small>won the Block Breaker</small>
+                            </div>
+                        );
+                    case "battleBack":
+                        return (
+                            <div key={i} className="bbb-story-moment is-bright">
+                                <div className="bbb-story-moment-faces">
+                                    <span className="bbb-story-arrow">🔙</span>
+                                    <Portrait season={season} id={m.id} size="small" />
+                                </div>
+                                <b>{name(m.id)} is back</b>
+                                <small>won the Battle Back</small>
+                            </div>
+                        );
+                    case "vote":
+                        return (
+                            <div key={i} className="bbb-story-moment">
+                                <div className="bbb-story-tally">
+                                    {m.tally.map((t) => (
+                                        <div key={t.id}>
+                                            <Portrait season={season} id={t.id} size="small" />
+                                            <strong>{t.votes}</strong>
+                                        </div>
+                                    ))}
+                                </div>
+                                <b>{m.unanimous ? "Unanimous" : m.tally[0].votes === m.tally[1].votes ? "Tied" : "Split vote"}</b>
+                                <small>{m.tally.map((t) => t.votes).join(" to ")}</small>
+                            </div>
+                        );
+                    default:
+                        return null;
+                }
+            })}
+        </div>
+    );
+}
+
+// Finale night, drawn: the finalists, with the jurors who voted for each lined up underneath.
+function JuryVote(props: { season: SharedSeason }) {
+    const { season } = props;
+    const sides = juryVoteOf(season);
+    const name = (id: number) => (season.cast[id] ? season.cast[id].name : "");
+    if (season.jury.length === 0 || sides.length < 2)
+        return season.winner !== undefined ? (
+            <div className="bbb-story-hoh">
+                <Portrait season={season} id={season.winner} crown size="big" />
+                <b>{name(season.winner)}</b>
+                <small>Winner</small>
+            </div>
+        ) : null;
+    return (
+        <div className="bbb-story-jury" aria-hidden="true">
+            <div className="bbb-story-jury-count">{sides.map((s) => s.jurors.length).join(" – ")}</div>
+            <div className="bbb-story-jury-sides">
+                {sides.map((side) => (
+                    <div key={side.id} className={"bbb-story-jury-side" + (side.id === season.winner ? " is-winner" : "")}>
+                        <Portrait season={season} id={side.id} crown={side.id === season.winner} size="big" />
+                        <b>{name(side.id)}</b>
+                        <small>{side.id === season.winner ? "Winner" : "Runner-up"}</small>
+                        <div className="bbb-story-jurors">
+                            {side.jurors.map((j) => (
+                                <span key={j} title={name(j)}>
+                                    <Portrait season={season} id={j} size="small" />
+                                </span>
+                            ))}
+                            {side.jurors.length === 0 && <em>no votes</em>}
+                        </div>
+                    </div>
+                ))}
             </div>
         </div>
     );
@@ -135,14 +254,13 @@ function Book(props: { season: SharedSeason; story: SeasonStory }) {
             {story.chapters.map((c) => (
                 <section key={c.key} className={"bbb-story-chapter" + (c.key === "finale" ? " is-finale" : "")} id={`story-${c.key}`}>
                     <div className="bbb-story-art">
-                        {c.key === "finale" && season.winner !== undefined ? (
-                            <div className="bbb-story-hoh">
-                                <Portrait season={season} id={season.winner} crown size="big" />
-                                <b>{name(season.winner)}</b>
-                                <small>Winner</small>
-                            </div>
+                        {c.key === "finale" ? (
+                            <JuryVote season={season} />
                         ) : (
-                            <Stage season={season} chapter={c} />
+                            <>
+                                <Stage season={season} chapter={c} />
+                                {c.index !== undefined && <Moments season={season} index={c.index} />}
+                            </>
                         )}
                         <Scoreboard season={season} chapter={c} />
                     </div>

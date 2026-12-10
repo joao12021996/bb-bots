@@ -338,6 +338,133 @@
 .bbb-story-table tr.is-player td {
     font-weight: 800;
 }
+/* small faces: in the week's moments and the jury */
+.bbb-story-face.is-small {
+    width: 46px;
+    height: 46px;
+}
+.bbb-story-face.is-small img {
+    border-width: 2px;
+}
+
+/* the week's big moments (Moments in seasonStoryView.tsx) */
+.bbb-story-moments {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 16px;
+}
+.bbb-story-moment {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 132px;
+    max-width: 180px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid rgba(23, 19, 26, 0.12);
+    box-shadow: 0 2px 0 rgba(23, 19, 26, 0.08);
+    text-align: center;
+}
+.bbb-story-moment b {
+    margin-top: 6px;
+    font-weight: 800;
+    font-size: 14px;
+    line-height: 1.25;
+}
+.bbb-story-moment small {
+    display: block;
+    color: #5f5866;
+    font-size: 12px;
+    line-height: 1.3;
+}
+.bbb-story-moment.is-dark {
+    background: #17131a;
+    color: #fff;
+}
+.bbb-story-moment.is-dark small {
+    color: #cfc8d6;
+}
+.bbb-story-moment.is-bright {
+    background: #fff6d6;
+    border-color: #f2b705;
+}
+.bbb-story-moment-faces {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.bbb-story-arrow {
+    font-size: 20px;
+}
+.bbb-story-tally {
+    display: flex;
+    gap: 12px;
+}
+.bbb-story-tally > div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.bbb-story-tally strong {
+    font: 800 18px/1.1 "Archivo", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* finale night: the jury vote (JuryVote) */
+.bbb-story-jury {
+    text-align: center;
+}
+.bbb-story-jury-count {
+    font: 900 34px/1 "Archivo", "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: 0.04em;
+    margin-bottom: 12px;
+}
+.bbb-story-jury-sides {
+    display: flex;
+    justify-content: center;
+    gap: 22px;
+}
+.bbb-story-jury-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 1 1 0;
+    max-width: 220px;
+    padding: 12px 10px;
+    border-radius: 14px;
+    background: #f4eef2;
+    border: 1px solid rgba(23, 19, 26, 0.12);
+    /* the finale's page is dark: the cards keep the story's ink */
+    color: #17131a;
+}
+.bbb-story-jury-side small {
+    color: #5f5866;
+}
+.bbb-story-jury-side.is-winner {
+    border: 2px solid #f2b705;
+    background: #fff6d6;
+}
+.bbb-story-jury-side b {
+    margin-top: 6px;
+    font-weight: 800;
+}
+.bbb-story-jurors {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(23, 19, 26, 0.25);
+    width: 100%;
+}
+.bbb-story-jurors em {
+    font-size: 13px;
+    color: #5f5866;
+}
+
 @media (max-width: 760px) {
     .bbb-story-chapter {
         grid-template-columns: minmax(0, 1fr);
@@ -366,6 +493,8 @@
     }
     .bbb-story-cover,
     .bbb-story-chapter.is-finale,
+    .bbb-story-moment,
+    .bbb-story-jury-side,
     .bbb-story-stage,
     .bbb-story-chair::after {
         -webkit-print-color-adjust: exact;
