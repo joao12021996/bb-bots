@@ -37,6 +37,12 @@ export interface Claim {
     pledged?: boolean; // told to a nominee: it's also a vote pledge, settled as one
     true?: boolean; // rumours: whether it happens to be true
     caught?: boolean;
+    // rumours, as they go around the house (see passRumours): what it says, who told whom, who believes it, and
+    // whether the one it's about has tried to find out where it came from
+    rumour?: string;
+    told?: { [hearerId: number]: number };
+    believed?: number[];
+    traced?: boolean;
 }
 
 export interface Ledger {

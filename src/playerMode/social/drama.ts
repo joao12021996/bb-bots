@@ -298,15 +298,19 @@ export function spreadRumour(
     const about = getById(gs, aboutId);
     const feels = listener.relationships[aboutId];
     const p = clamp(0.45 * belief(ledger, listenerId, speakerId) + 0.25 * Math.max(0, -feels) - 0.3 * Math.max(0, feels), 0.05, 0.9);
-    addClaim(ledger, {
+    const claim = addClaim(ledger, {
         kind: "rumour",
         fromId: speakerId,
         toId: listenerId,
         aboutId,
         week: gs.phase,
         true: rumourIsTrue(gs, book, kind, listenerId, aboutId),
+        rumour: kind,
+        told: { [listenerId]: speakerId },
+        believed: [],
     });
     if (rand() < p) {
+        claim.believed = [listenerId]; // and now it can go around (see passRumours)
         shiftRelationship(gs, listenerId, aboutId, kind === "coming" ? -0.15 : -0.12);
         shiftRelationship(gs, speakerId, listenerId, 0.03);
         return { text: `${listener.name} bought it. They're looking at ${about.name} differently now.`, good: true };
@@ -335,6 +339,107 @@ export function checkRumours(gs: MutableGameState, ledger: Ledger, week: number)
             news.push({ toIds: [c.toId, c.aboutId], text: `🗯️ That rumour about ${about.name}? ${speaker.name} made it up.` });
         });
     return news;
+}
+
+// ---------- rumours going around ----------
+
+const PASS_ON: { [k in RumourKind]: string[] } = {
+    coming: ["Watch out for {t}. I heard they're coming after people.", "Heads up: word is {t} is gunning for someone.", "Don't trust {t}. They're coming for us."],
+    secretAlliance: ["Did you hear? {t} has a secret alliance.", "Word is {t} has a whole alliance nobody knows about.", "{t} is working with people behind everyone's back."],
+    trashTalk: ["Apparently {t} has been trashing everyone.", "{t} talks so much behind people's backs, I heard.", "You know {t} has been bad-mouthing you, right?"],
+};
+const ABOUT_YOU: { [k in RumourKind]: string } = {
+    coming: "that you're coming after people",
+    secretAlliance: "that you have a secret alliance",
+    trashTalk: "that you've been trashing everyone",
+};
+const BELIEVE = ["I knew it.", "That explains a lot.", "Seriously? Wow.", "I always had a feeling."];
+const DOUBT = ["I don't buy that.", "Who told you that?", "Sounds made up to me.", "Hm. I'll believe it when I see it."];
+
+export interface RumourTalk {
+    aId: number; // passed it on
+    bId: number; // to
+    aboutId: number;
+    believed: boolean;
+    lines: { fromId: number; text: string }[];
+}
+
+// Rumours go around: someone who believes one passes it on to a friend (gossips most of all), who believes it or
+// not depending on how much they trust whoever told them. Once enough people have heard it, the one it's about
+// hears too, and tries to work out where it came from: the further it's travelled, the harder that is, and they
+// may end up blaming whoever they traced it to. `gossipy`: how likely a houseguest is to pass things on.
+export function passRumours(
+    gs: MutableGameState,
+    ledger: Ledger,
+    humanIds: number[],
+    week: number,
+    rand: () => number,
+    gossipy: (id: number) => number
+): { talks: RumourTalk[]; news: LedgerNews[] } {
+    const talks: RumourTalk[] = [];
+    const news: LedgerNews[] = [];
+    const alive = (id: number) => getById(gs, id) && !getById(gs, id).isEvicted;
+    const name = (id: number) => getById(gs, id).name;
+    ledger.claims
+        .filter((c) => c.kind === "rumour" && c.rumour && c.told && c.believed && !c.caught && !c.traced && c.week >= week - 1 && alive(c.aboutId))
+        .forEach((c) => {
+            const kind = c.rumour as RumourKind;
+            const told = c.told!;
+            [...c.believed!]
+                .filter((id) => alive(id) && !humanIds.includes(id))
+                .forEach((passer) => {
+                    if (rand() >= 0.3 * gossipy(passer)) return;
+                    const p = getById(gs, passer);
+                    const candidates = nonEvictedHouseguests(gs).filter(
+                        (hg) => hg.id !== passer && hg.id !== c.aboutId && hg.id !== c.fromId && told[hg.id] === undefined && p.relationships[hg.id] > 0.05
+                    );
+                    if (candidates.length === 0) return;
+                    const total = candidates.reduce((sum, hg) => sum + p.relationships[hg.id], 0);
+                    let roll = rand() * total;
+                    const to = candidates.find((hg) => (roll -= p.relationships[hg.id]) <= 0) || candidates[candidates.length - 1];
+                    told[to.id] = passer;
+                    const said = PASS_ON[kind][Math.floor(rand() * PASS_ON[kind].length)].replace(/\{t\}/g, name(c.aboutId));
+                    if (humanIds.includes(to.id)) {
+                        // a player makes up their own mind
+                        news.push({ toIds: [to.id], text: `🗯️ ${p.name} pulled you aside: "${said}"` });
+                        talks.push({ aId: passer, bId: to.id, aboutId: c.aboutId, believed: false, lines: [{ fromId: passer, text: said }] });
+                        return;
+                    }
+                    const feels = to.relationships[c.aboutId] ?? 0;
+                    const chance = clamp(0.6 * belief(ledger, to.id, passer) + 0.25 * Math.max(0, -feels) - 0.3 * Math.max(0, feels), 0.05, 0.85);
+                    const buys = rand() < chance;
+                    if (buys) {
+                        c.believed!.push(to.id);
+                        shiftRelationship(gs, to.id, c.aboutId, kind === "coming" ? -0.1 : -0.08);
+                    }
+                    const reply = (buys ? BELIEVE : DOUBT)[Math.floor(rand() * 4)];
+                    talks.push({ aId: passer, bId: to.id, aboutId: c.aboutId, believed: buys, lines: [{ fromId: passer, text: said }, { fromId: to.id, text: reply }] });
+                });
+            // it's going around: the one it's about hears, and goes looking for where it started
+            if (c.believed!.length < 3 || rand() >= 0.4) return;
+            c.traced = true;
+            const about = getById(gs, c.aboutId);
+            const heardFrom = c.believed![Math.floor(rand() * c.believed!.length)];
+            // back along the chain, one hop at a time: each hop might be where the trail goes cold
+            let at = heardFrom;
+            while (at !== c.toId && told[at] !== undefined && rand() < 0.65) at = told[at];
+            const reached = at === c.toId && rand() < 0.65 ? c.fromId : at;
+            if (humanIds.includes(c.aboutId))
+                news.push({ toIds: [c.aboutId], text: `🗯️ There's a rumour going around ${ABOUT_YOU[kind]}. You traced it back to ${name(reached)}.` });
+            if (reached === c.fromId) {
+                if (!c.true) {
+                    c.caught = true;
+                    caughtLying(gs, ledger, c.fromId, [c.aboutId]);
+                }
+                shiftRelationship(gs, c.aboutId, c.fromId, -0.15);
+                news.push({ toIds: [c.fromId], text: `🗯️ ${about.name} traced the rumour about them all the way back to you.` });
+            } else {
+                // the trail went cold at someone who only passed it on: they get the blame
+                shiftRelationship(gs, c.aboutId, reached, -0.1);
+                news.push({ toIds: [c.fromId], text: `🗯️ ${about.name} heard your rumour, and blames ${name(reached)} for it. You're in the clear.` });
+            }
+        });
+    return { talks, news };
 }
 
 // Scheming bots spread rumours about players they're after. Players hear about it, and sometimes who it was.

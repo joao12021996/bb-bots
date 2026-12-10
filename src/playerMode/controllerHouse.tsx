@@ -39,7 +39,7 @@ import { isRevealed, reveal, trustOf, honorChance, compareNotes, shiftTrust } fr
 import { blameVote } from "./social/campaign";
 import { apparentRelationship, assignPersonalities, hash01, PersonalityId, PersonalityInfo, PERSONALITIES, Situation, voice } from "./social/personality";
 import { botShowmances, partnerOf, Showmance } from "./social/showmance";
-import { botFight, botRumours, compWins, checkRumours, exposeAllianceHoppers, sidesText, threatLevel, walkedInOn } from "./social/drama";
+import { botFight, botRumours, compWins, checkRumours, exposeAllianceHoppers, passRumours, sidesText, threatLevel, walkedInOn } from "./social/drama";
 import { addGrudge, emptyJury, grudgeOf, JuryBook, jurorType, JurorType, newcomerTalks } from "./social/jury";
 import { PawnTalk as PawnTalkRecord } from "./social/pawnTalk";
 import { feelingLabel } from "./social/socialActions";
@@ -743,6 +743,12 @@ export abstract class ControllerHouse extends ControllerSocial {
                 return m && memoryText(m, this.player(aboutId).name);
             },
         });
+        // rumours go around, too (see passRumours)
+        const passed = passRumours(gs, this.ledger, s.humanIds, gs.phase, rand, (id) => (this.personalities[id] === "gossip" ? 2 : 1) * (this.traitsOf(id)?.chats ?? 1));
+        passed.talks.forEach((r) =>
+            talks.push({ round, week: gs.phase, day: this.currentDay(), kind: "rumour", aId: r.aId, bId: r.bId, aboutId: r.aboutId, agreed: r.believed, lines: r.lines, heardBy: [] })
+        );
+        this.tellAll(passed.news);
         const players = nonEvictedHouseguests(gs).filter((hg) => s.humanIds.includes(hg.id));
         players.forEach((p) => {
             // you catch some of what's said around the house: more when it's about you (people get careless)
@@ -761,6 +767,8 @@ export abstract class ControllerHouse extends ControllerSocial {
                     this.noteIntel(p.id, t.aId, `👂 Overheard them telling ${b} they're voting ${about} out ${w}.`);
                 } else if (t.kind === "gossip" && t.aboutId !== undefined) {
                     this.noteIntel(p.id, t.aId, `👂 Overheard them ${t.good ? "saying nice things about" : "trashing"} ${about} to ${b} ${w}.`);
+                } else if (t.kind === "rumour" && t.bId !== p.id) {
+                    this.noteIntel(p.id, t.aId, `👂 Overheard them passing on a rumour about ${about} to ${b}${t.agreed ? `, and ${b} bought it` : ""} ${w}.`);
                 } else if (t.kind === "tension") {
                     this.noteIntel(p.id, t.aId, `👂 Overheard them clashing with ${b} ${w}.`);
                 } else if (t.kind === "interest" && t.interestId) {

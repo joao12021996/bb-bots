@@ -14,7 +14,7 @@ import { common, Interests, interestLine } from "./interests";
 //   flirt    - a showmance
 //   chat     - getting to know each other
 
-export type HouseTalkKind = "bond" | "scheme" | "tension" | "gossip" | "vote" | "alliance" | "flirt" | "interest" | "chat";
+export type HouseTalkKind = "bond" | "scheme" | "tension" | "gossip" | "vote" | "alliance" | "flirt" | "interest" | "chat" | "rumour";
 
 export interface HouseTalk {
     round: number; // which social block it happened in (see ControllerHouse.finishSocialBlock)
