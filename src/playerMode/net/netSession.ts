@@ -47,6 +47,7 @@ export const NETWORKED_METHODS = [
     "allianceDiscuss",
     "allianceChat",
     "joinHouseEvent",
+    "writeOwnDiary",
     "renameAlliance",
     "leave",
     "leak",

@@ -1779,7 +1779,47 @@ export abstract class ControllerHouse extends ControllerSocial {
     }
 
     public diaryOf(week?: number): DiaryEntry[] {
-        return (this.state.diary || []).filter((e) => week === undefined || e.week === week);
+        // a player's own words take the place of what the diary room would have had them say
+        const own = this.state.ownDiary || [];
+        const auto = (this.state.diary || []).map((e) => {
+            const mine = own.find((o) => o.week === e.week && o.id === e.id);
+            return mine ? { ...e, lines: [mine.text], own: true } : e;
+        });
+        const extra = own
+            .filter((o) => !auto.some((e) => e.week === o.week && e.id === o.id) && o.week < this.gameState.phase)
+            .map((o) => ({ week: o.week, id: o.id, lines: [o.text], own: true }));
+        return [...auto, ...extra].sort((a, b) => a.week - b.week).filter((e) => week === undefined || e.week === week);
+    }
+
+    // The diary room, in a player's own words: what they've written this week (they can change it until the
+    // week's over), and what the cameras would ask them right now.
+    public ownDiary(playerId: number): string {
+        const e = (this.state.ownDiary || []).find((o) => o.week === this.gameState.phase && o.id === playerId);
+        return e ? e.text : "";
+    }
+
+    public diaryPrompt(playerId: number): string {
+        const s = this.state;
+        const w = s.week;
+        if (w.hohId === playerId) return "You're Head of Household. How does it feel, and who's going up?";
+        if ((w.nomineeIds || []).includes(playerId)) return "You're on the block. What's going through your head?";
+        if (w.povId === playerId) return "You won the Veto. What are you going to do with it?";
+        const last = s.history[s.history.length - 1];
+        if (last && last.evictedIds.some((id) => this.allyIds(playerId).includes(id) || last.ballots?.[playerId] === id))
+            return `${listNames(last.evictedIds.map((id) => this.player(id).name))} just walked out the door. How are you feeling about it?`;
+        return "How's your week in the house going? Tell the cameras.";
+    }
+
+    // A player writes (or rewrites) their diary room entry for this week. Free: it doesn't use a social action.
+    public writeOwnDiary(text: string): boolean {
+        const s = this.state;
+        const actor = this.socialActor;
+        const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, OWN_DIARY_MAX);
+        const week = this.gameState.phase;
+        const rest = (s.ownDiary || []).filter((o) => !(o.week === week && o.id === actor.id));
+        s.ownDiary = clean ? [...rest, { week, id: actor.id, text: clean }] : rest;
+        this.save();
+        return !!clean;
     }
 
     // The whole season as text, to copy and share.
@@ -1790,12 +1830,14 @@ export abstract class ControllerHouse extends ControllerSocial {
         return recapText({
             gameState: gs,
             history: s.history,
-            diary: s.diary || [],
+            diary: this.diaryOf(),
             winnerId: log ? log.winner : undefined,
             battleBack: this.battleBackSlot && this.battleBackSlot.used ? { id: this.battleBackSlot.holderId!, week: this.battleBackSlot.week } : undefined,
         });
     }
 }
+
+export const OWN_DIARY_MAX = 280;
 
 // Everyone's likes and dislikes for a season: a player's own, if their profile has them; otherwise dealt.
 export function dealAllInterests(gs: GameState, seed: number): { [id: number]: Interests } {

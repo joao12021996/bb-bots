@@ -13,6 +13,7 @@ export interface DiaryEntry {
     week: number;
     id: number; // who's talking
     lines: string[];
+    own?: boolean; // a player's own words (see ControllerHouse.writeOwnDiary)
 }
 
 export interface DiaryWeek {

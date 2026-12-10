@@ -215,6 +215,8 @@ export interface PlayerSave {
     bonded?: string[];
     // a house event (see interests.ts): announced for the next social block (`round`), and who's going
     houseEvent?: { id: string; round: number; week: number; joined: { [playerId: number]: boolean }; done?: boolean };
+    // players' own diary room entries (see ControllerHouse.writeOwnDiary): one a week each
+    ownDiary?: { week: number; id: number; text: string }[];
     // apologies a bot has heard, one for each thing it remembers (see memories.ts: memoryKey)
     forgiven?: string[];
     // a scene is up, and the season carries on when everyone's pressed Continue (see ControllerCore.run)

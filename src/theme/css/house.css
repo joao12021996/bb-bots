@@ -763,6 +763,17 @@
     padding: 0;
 }
 
+/* ---------- your own diary room entry (OwnDiaryCard) ---------- */
+.bbb-own-diary .textarea {
+    margin: 6px 0;
+}
+.bbb-own-diary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
 /* ---------- the relationship map (relationshipMap.tsx) ---------- */
 /* blue <-> red, the diverging pair, stepped for each theme and checked against its card colour */
 :root {

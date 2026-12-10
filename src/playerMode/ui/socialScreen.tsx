@@ -2,7 +2,7 @@ import React from "react";
 import { getById, Houseguest, nonEvictedHouseguests } from "../../model";
 import { PlayerModeController, Step } from "../playerModeController";
 import { hasFinal2 } from "../social/promises";
-import { AllianceCount, HouseEventCard, JuryWatch, Overheard, OverheardTalk, PowerCard, PromiseList, ThreatMeter, VoteCount } from "./dealsPanel";
+import { AllianceCount, HouseEventCard, JuryWatch, Overheard, OverheardTalk, OwnDiaryCard, PowerCard, PromiseList, ThreatMeter, VoteCount } from "./dealsPanel";
 import { Approach, SocialAction, SocialOutcome } from "../social/socialActions";
 import { suggestAllianceName } from "../social/alliances";
 import { reasonLine } from "../social/pitch";
@@ -567,6 +567,7 @@ export function SocialScreen(props: SocialScreenProps) {
             <NewsList news={news} />
             <PowerCard controller={controller} actorId={human.id} />
             <HouseEventCard controller={controller} actorId={human.id} />
+            <OwnDiaryCard key={`diary:${human.id}:${controller.gameState.phase}`} controller={controller} actorId={human.id} />
             {controller.state.step === Step.SocialCampaign && <VoteCount controller={controller} actorId={human.id} />}
             <PromiseList controller={controller} actorId={human.id} />
             <ThreatMeter controller={controller} actorId={human.id} />

@@ -4,6 +4,7 @@ import { Pledge, reputation, reputationLabel } from "../social/promises";
 import { aliveMembers } from "../social/alliances";
 import { Subtle, whenDone } from "./common";
 import { INTEREST_EVENTS } from "../social/interests";
+import { OWN_DIARY_MAX } from "../controllerHouse";
 
 // The player's word: promises they made and were made, how each turned out, and their reputation.
 export function PromiseList(props: { controller: PlayerModeController; actorId: number }) {
@@ -261,6 +262,59 @@ export function PowerCard(props: { controller: PlayerModeController; actorId: nu
             </div>
             <p>{power.howTo}</p>
             <p style={{ opacity: 0.7 }}>Nobody else knows you have it. When the moment comes, you'll be asked.</p>
+        </div>
+    );
+}
+
+// The diary room, in your own words: one entry a week (change it until the week's over). It goes in the diary
+// room, the season's recap and its story, in place of what the cameras would have had you say.
+export function OwnDiaryCard(props: { controller: PlayerModeController; actorId: number }) {
+    const { controller, actorId } = props;
+    const saved = controller.ownDiary(actorId);
+    const [text, setText] = React.useState(saved);
+    const [open, setOpen] = React.useState(false);
+    const [done, setDone] = React.useState(false);
+    const max = OWN_DIARY_MAX;
+    if (!open)
+        return (
+            <div className="bbb-card-box bbb-own-diary">
+                <div className="bbb-card-title">📔 Diary room</div>
+                {saved ? <p>“{saved}”</p> : <Subtle>{controller.diaryPrompt(actorId)}</Subtle>}
+                <button type="button" className="button is-small is-light" onClick={() => setOpen(true)}>
+                    {saved ? "✏️ Change it" : "🎙️ Talk to the cameras"}
+                </button>
+            </div>
+        );
+    return (
+        <div className="bbb-card-box bbb-own-diary">
+            <div className="bbb-card-title">📔 Diary room</div>
+            <Subtle>{controller.diaryPrompt(actorId)}</Subtle>
+            <form
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    controller.writeOwnDiary(text);
+                    setDone(true);
+                    setOpen(false);
+                }}
+            >
+                <textarea
+                    className="textarea"
+                    rows={3}
+                    maxLength={max}
+                    aria-label="Your diary room entry"
+                    placeholder="Say it to the cameras…"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                />
+                <div className="bbb-own-diary-row">
+                    <small className="bbb-subtle">
+                        {text.length} / {max} · it goes in this week's diary room and the season's story
+                    </small>
+                    <button type="submit" className="button is-small is-warning">
+                        {done || saved ? "Save" : "Say it"}
+                    </button>
+                </div>
+            </form>
         </div>
     );
 }
