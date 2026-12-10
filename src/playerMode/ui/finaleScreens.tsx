@@ -81,6 +81,7 @@ export function JuryQuestionPrompt(props: { juror: Houseguest; finalist: Housegu
                 <b>{props.juror.name}</b>
             </div>
             <div className="bbb-quote">“{props.question.question}”</div>
+            {props.question.hint && <Subtle>🧠 {props.question.hint}</Subtle>}
             <Subtle>{props.finalist.name}, how do you answer?</Subtle>
             <div>
                 {(["own", "sorry", "deny"] as Answer[]).map((a) => (

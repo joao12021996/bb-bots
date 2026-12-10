@@ -6,7 +6,7 @@ import { setRelationship } from "./social/relationships";
 import { botConversations } from "./social/houseTalk";
 import { hashcode } from "../utils";
 import { seededRand } from "./comps/random";
-import { juryQuestions } from "./social/finale";
+import { answer, answerLabels, jurorHint, juryQuestions } from "./social/finale";
 import { emptyJury, addGrudge } from "./social/jury";
 import { MutableGameState } from "../model";
 
@@ -99,5 +99,27 @@ describe("what houseguests remember", () => {
         const qs = juryQuestions(gs, jury, [1, 2], [7], (j, f, reason) => (reason === "put me on the block" ? 4 : undefined));
         expect(qs.find((q) => q.finalistId === 1)!.question).toBe("Why did you put me on the block in week 4?");
         expect(juryQuestions(gs, jury, [1, 2], [7]).find((q) => q.finalistId === 1)!.question).toBe("Why did you put me on the block?");
+    });
+
+    it("a juror you helped asks about it, and the heart and the head want different answers", () => {
+        const gs = new GameState({ players: Array.from({ length: 8 }, (_, i) => ({ name: `HG${i}`, imageURL: "" })), jury: 3 });
+        const ask = () => juryQuestions(gs, emptyJury(), [1, 2], [7], undefined, (j, f) => (f === 1 ? { kind: "saved", week: 5 } : undefined));
+        const q = ask().find((x) => x.finalistId === 1)!;
+        expect(q.favour).toBe("saved");
+        expect(q.question).toBe("You used the veto on me in week 5. Was that for me, or for your game?");
+        expect(answerLabels(q).sorry).toContain("For you");
+        // nothing held against them, nothing done for them: a general question
+        expect(ask().find((x) => x.finalistId === 2)!.favour).toBeUndefined();
+        const swayAfter = (a: "own" | "sorry", type: "bitter" | "objective") => {
+            const jury = emptyJury();
+            answer(gs, jury, q, a, type);
+            return jury.sway[7][1];
+        };
+        expect(swayAfter("sorry", "bitter")).toBeGreaterThan(swayAfter("own", "bitter"));
+        expect(swayAfter("own", "objective")).toBeGreaterThan(swayAfter("sorry", "objective"));
+        // they answer in their own words
+        expect(answer(gs, emptyJury(), q, "sorry", "bitter")).toMatch(/HG7: "[^"]+"$/);
+        expect(jurorHint("HG7", "bitter")).toContain("heart");
+        expect(jurorHint("HG7", "objective")).toContain("better game");
     });
 });

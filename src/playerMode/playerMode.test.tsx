@@ -1,4 +1,5 @@
 import { loadHalls, recordHall } from "../career/halls";
+import { setRelationship } from "./social/relationships";
 import React from "react";
 import { GameState, getById, inJury, nonEvictedHouseguests, PlayerProfile, MutableGameState } from "../model";
 import { rng } from "../utils";
@@ -2916,6 +2917,8 @@ describe("rivalries and blow-ups", () => {
             const gs = new MutableGameState(controller.gameState);
             getById(gs, 4).relationships[5] = -0.9;
             getById(gs, 5).relationships[4] = -0.9;
+            // the player starts neutral with everyone (the cast's random relationships could start a fight with them)
+            gs.houseguests.forEach((hg) => hg.id !== 0 && setRelationship(gs, 0, hg.id, 0));
             controller.state.gameState = new GameState(gs);
             controller.state.personalities = { 4: "villain", 5: "villain" };
             seedRng(`fight:${seed}`);

@@ -3,7 +3,7 @@ import { rng } from "../../utils";
 import { WeekRecord } from "../history";
 import { compWins } from "./drama";
 import { addGrudge, grudgeOf, JuryBook, JurorType } from "./jury";
-import { PersonalityId } from "./personality";
+import { hash01, PersonalityId } from "./personality";
 
 // Final-two speeches and jury questions. Each finalist chooses which of their moves to own up to: objective
 // jurors respect a player who owns their game, bitter ones want honesty (and an apology). Then jurors ask
@@ -34,6 +34,8 @@ export interface JuryQuestion {
     reason?: string; // the grudge it's about (none: a general question)
     secondhand: boolean; // the juror only heard about it
     question: string;
+    favour?: "saved" | "keptPromise"; // asked by a juror the finalist did a favour for (see FAVOUR_ASKING)
+    hint?: string; // what the finalist knows about how this juror votes, if they know them well
 }
 
 function rand(): number {
@@ -212,13 +214,21 @@ const ASKING_WHEN: { [reason: string]: (week: number) => string } = {
     "lied to my face": (w) => `You lied to me in week ${w}. Why?`,
 };
 
-// `when`: the week a juror remembers this reason happening, if they do.
+// A juror the finalist helped asks about it: was it for them, or for the game?
+const FAVOUR_ASKING: { [k in "saved" | "keptPromise"]: (week: number) => string } = {
+    saved: (w) => `You used the veto on me in week ${w}. Was that for me, or for your game?`,
+    keptPromise: (w) => `You kept your word to me in week ${w}. Did you ever think about breaking it?`,
+};
+
+// `when`: the week a juror remembers this reason happening, if they do. `favour`: the best thing the finalist
+// did for this juror, if anything (asked about when there's nothing held against them).
 export function juryQuestions(
     gs: GameState,
     jury: JuryBook,
     finalistIds: number[],
     botJurorIds: number[],
-    when?: (jurorId: number, finalistId: number, reason: string) => number | undefined
+    when?: (jurorId: number, finalistId: number, reason: string) => number | undefined,
+    favour?: (jurorId: number, finalistId: number) => { kind: "saved" | "keptPromise"; week: number } | undefined
 ): JuryQuestion[] {
     const questions: JuryQuestion[] = [];
     botJurorIds.forEach((j, ji) => {
@@ -232,6 +242,11 @@ export function juryQuestions(
                 questions.push({ jurorId: j, finalistId: f, reason: asked.reason, secondhand: asked.secondhand, question });
                 return;
             }
+            const owed = g.amount > -0.15 && favour ? favour(j, f) : undefined;
+            if (owed) {
+                questions.push({ jurorId: j, finalistId: f, secondhand: false, favour: owed.kind, question: FAVOUR_ASKING[owed.kind](owed.week) });
+                return;
+            }
             const other = finalistIds.find((id) => id !== f);
             const general = GENERAL[(ji + fi) % GENERAL.length];
             questions.push({ jurorId: j, finalistId: f, secondhand: false, question: general(other === undefined ? "the others" : getById(gs, other).name) });
@@ -241,6 +256,8 @@ export function juryQuestions(
 }
 
 export function answerLabels(q: JuryQuestion): { [a in Answer]: string } {
+    if (q.favour === "saved") return { own: "🎯 For my game, honestly", sorry: "💛 For you. I meant it", deny: "🗡️ Talk about my opponent instead" };
+    if (q.favour === "keptPromise") return { own: "🎯 I thought about it. Keeping it was smart", sorry: "💛 Never. My word is my word", deny: "🗡️ Talk about my opponent instead" };
     if (!q.reason) return { own: "🏆 Talk up my game", sorry: "🙏 Thank the jury, stay humble", deny: "🗡️ Trash my opponent" };
     return { own: "🎯 Own it: it was strategy", sorry: "🙏 Apologize", deny: "🙅 Deny it" };
 }
@@ -251,13 +268,35 @@ export function answer(gs: GameState, jury: JuryBook, q: JuryQuestion, a: Answer
     const juror = getById(gs, q.jurorId).name;
     const finalist = getById(gs, q.finalistId).name;
     let effect: number;
-    if (!q.reason) effect = { own: type === "objective" ? 0.2 : 0, sorry: type === "bitter" ? 0.15 : 0.02, deny: -0.15 }[a];
+    // a favour: the heart wants to hear it was for them, the head that it was a move
+    if (q.favour) effect = type === "objective" ? { own: 0.25, sorry: 0.05, deny: -0.15 }[a] : { own: -0.05, sorry: 0.3, deny: -0.2 }[a];
+    else if (!q.reason) effect = { own: type === "objective" ? 0.2 : 0, sorry: type === "bitter" ? 0.15 : 0.02, deny: -0.15 }[a];
     else if (a === "deny" && q.secondhand && rand() < 0.4) effect = 0.15;
     else effect = type === "objective" ? { own: 0.3, sorry: 0.1, deny: -0.3 }[a] : { own: 0.05, sorry: 0.3, deny: -0.35 }[a];
     sway(jury, q.jurorId, q.finalistId, effect);
     const said = answerLabels(q)[a].replace(/^\S+ /, "").toLowerCase();
-    const reaction = effect > 0.12 ? "nodded. That landed." : effect < -0.05 ? "didn't like that answer one bit." : "gave nothing away.";
-    return `❓ ${juror} asked ${finalist}: "${q.question}" ${finalist} chose to ${said}. ${juror} ${reaction}`;
+    return `❓ ${juror} asked ${finalist}: "${q.question}" ${finalist} chose to ${said}. ${juror}: "${reactionLine(q, a, effect, type)}"`;
+}
+
+// What the juror says back, in their own words.
+function reactionLine(q: JuryQuestion, a: Answer, effect: number, type: JurorType): string {
+    const pick = (lines: string[]) => lines[Math.floor(hash01(`${q.jurorId}:${q.finalistId}:${a}:${q.question}`) * lines.length)];
+    if (a === "deny" && q.reason && !q.secondhand && effect < 0) return pick(["Don't lie to me. I was there.", "Wow. You're really going to deny it to my face?"]);
+    if (a === "deny" && q.reason && q.secondhand && effect > 0) return pick(["Huh. Maybe I heard wrong.", "Okay... that's not what I was told."]);
+    if (effect > 0.12)
+        return type === "bitter"
+            ? pick(["That's all I wanted to hear.", "Thank you. I needed that.", "Okay. I believe you."])
+            : pick(["Fair. That's a real answer.", "Good. At least you own your game.", "That's what I wanted to hear: a plan."]);
+    if (effect < -0.05)
+        return pick(["Wow. Okay.", "That's not the answer you think it is.", "Noted. And not in a good way."]);
+    return pick(["Hm. We'll see.", "Okay.", "I'll think about it."]);
+}
+
+// How a juror votes, as a finalist who knows them would put it (see JuryQuestion.hint).
+export function jurorHint(name: string, type: JurorType): string {
+    return type === "bitter"
+        ? `You know ${name}: they vote with their heart. How you made them feel matters more than your moves.`
+        : `You know ${name}: they vote for the better game. They respect owning your moves.`;
 }
 
 export function botAnswer(p: PersonalityId | undefined): Answer {

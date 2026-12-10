@@ -86,7 +86,7 @@ import { counterName, countOnce } from "../analytics/analytics";
 import { partnerOf } from "./social/showmance";
 import { compWins } from "./social/drama";
 import { botJuryVote, grudgeOf, JurorType, roundtable } from "./social/jury";
-import { Answer, answer as answerJuror, botAnswer, botOwns, giveSpeech, juryQuestions, movesFor } from "./social/finale";
+import { Answer, answer as answerJuror, botAnswer, botOwns, giveSpeech, jurorHint, juryQuestions, movesFor } from "./social/finale";
 import { shuffled } from "./comps/random";
 import { DiaryRoom } from "./ui/diaryRoom";
 import { isSocialStep, Step } from "./week";
@@ -2005,7 +2005,14 @@ export class PlayerModeController extends ControllerHouse {
                         return w && w.week;
                     }
                     return undefined;
-                }),
+                }, (j, f) => {
+                    // the best thing they did for this juror, if anything
+                    const m = this.memories(j, f).filter((x) => x.kind === "saved" || x.kind === "keptPromise").pop();
+                    return m && { kind: m.kind as "saved" | "keptPromise", week: m.week };
+                }).map((q) =>
+                    // a player who knows the juror well knows how they vote
+                    this.isHuman({ id: q.finalistId }) && this.knowsWell(q.finalistId, q.jurorId) ? { ...q, hint: jurorHint(this.player(q.jurorId).name, types[q.jurorId]) } : q
+                ),
                 qIndex: 0,
                 transcript: [],
             };
@@ -2061,6 +2068,15 @@ export class PlayerModeController extends ControllerHouse {
             ),
         });
         this.showScene(scene, Step.Jury);
+    }
+
+    // Whether a player knows someone well enough to know how they think: close, or partners in a deal at some
+    // point, or they've got plenty of notes on them.
+    protected knowsWell(playerId: number, otherId: number): boolean {
+        if (Math.abs(this.player(playerId).relationships[otherId] ?? 0) > 0.3) return true;
+        if (this.ledger.pledges.some((p) => (p.fromId === playerId && p.toId === otherId) || (p.fromId === otherId && p.toId === playerId))) return true;
+        const notes = this.state.dossier && this.state.dossier[playerId] && this.state.dossier[playerId][otherId];
+        return !!notes && notes.length >= 3;
     }
 
     // Season stats, awards, and the secret powers (finally revealed).
