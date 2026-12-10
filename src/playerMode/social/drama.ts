@@ -215,11 +215,38 @@ export function exposeAllianceHoppers(gs: MutableGameState, ledger: Ledger, book
 
 // A player snoops around the house: they may overhear an alliance meeting they're not part of (who's in
 // it, and who they're after), and they may get walked in on.
+// Where the week is, for what an alliance's target means right now: the HoH as far as the player knows (safe this
+// week), who's on the block, and whether that's final (the veto ceremony's over).
+export interface SnoopSituation {
+    hohId?: number;
+    nomineeIds: number[];
+    final: boolean;
+}
+
+// What a player hears about an alliance's target, given where the week is.
+export function targetNews(target: Houseguest, playerId: number, at?: SnoopSituation): string {
+    const you = target.id === playerId;
+    const noms = at ? at.nomineeIds : [];
+    if (at && at.hohId === target.id)
+        return you
+            ? "They want you out, but they don't know you're Head of Household: you're safe this week."
+            : `They're going after ${target.name}, but ${target.name}'s Head of Household and safe this week.`;
+    if (at && noms.length >= 2 && !noms.includes(target.id)) {
+        if (at.final)
+            return you ? "They wanted you out, but you're not on the block: you're safe this week." : `They wanted ${target.name} out, but ${target.name} isn't on the block.`;
+        return you
+            ? "They're coming after YOU: if the veto gets used, they'll push for you to go up as the replacement."
+            : `They're going after ${target.name}, if the veto gets used and ${target.name} can go up as the replacement.`;
+    }
+    return you ? "They're coming after YOU." : `They're going after ${target.name}.`;
+}
+
 export function snoop(
     gs: MutableGameState,
     ledger: Ledger,
     book: AllianceBook,
-    playerId: number
+    playerId: number,
+    at?: SnoopSituation
 ): { outcome: SocialOutcome; learned?: number } {
     const player = getById(gs, playerId);
     const candidates = book.alliances.filter((a) => !a.memberIds.includes(playerId) && aliveMembers(gs, a).length >= 2);
@@ -233,7 +260,7 @@ export function snoop(
     if (heard) {
         const target = a.target !== undefined && a.targetWeek === gs.phase && !getById(gs, a.target).isEvicted ? getById(gs, a.target) : null;
         text = `👂 You overheard ${a.name} meeting: ${members.map((m) => m.name).join(", ")}. ${
-            target ? (target.id === playerId ? "They're coming after YOU." : `They're going after ${target.name}.`) : "They haven't picked a target yet."
+            target ? targetNews(target, playerId, at) : "They haven't picked a target yet."
         }`;
     } else text = `👂 You tried to listen in on a meeting, but couldn't make out much.`;
     if (caught) {

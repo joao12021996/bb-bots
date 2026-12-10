@@ -85,7 +85,7 @@ import { counterName, countOnce } from "../analytics/analytics";
 import { seedRng } from "./seeding";
 import { apparentRelationship, hash01, noticedTells, PersonalityId, PersonalityInfo, Situation } from "./social/personality";
 import { flirt, partnerOf, Showmance } from "./social/showmance";
-import { compWins, confront, houseMeeting, snoop, spreadRumour, threatLevel, threatScoresFor } from "./social/drama";
+import { compWins, confront, houseMeeting, snoop, SnoopSituation, spreadRumour, threatLevel, threatScoresFor } from "./social/drama";
 import { JuryBook, JurorType } from "./social/jury";
 import { feelingLabel } from "./social/socialActions";
 import { doubleEvictionAt } from "./social/twists";
@@ -794,6 +794,18 @@ export abstract class ControllerSocial extends ControllerComps {
     }
 
     // After the veto ceremony, alliance targets have to come from the block (whoever's nominated now).
+    // What an overheard alliance target means for `viewerId` right now (see targetNews).
+    protected snoopSituation(viewerId: number): SnoopSituation {
+        const s = this.state;
+        const hohId = s.week.hohId;
+        const known = hohId !== undefined && (!s.week.secretHoh || hohId === viewerId);
+        return {
+            hohId: known ? hohId : undefined,
+            nomineeIds: (s.week.nomineeIds || []).filter((id) => !this.player(id).isEvicted),
+            final: this.targetBlock() !== undefined,
+        };
+    }
+
     public targetBlock(): number[] | undefined {
         const s = this.state;
         if (s.step !== Step.SocialBlockbuster && s.step !== Step.SocialCampaign) return undefined;
@@ -1173,7 +1185,7 @@ export abstract class ControllerSocial extends ControllerComps {
             case "allianceCall":
                 return this.allianceCall(gs, actorId, action.allianceId, action.candidateId);
             case "snoop": {
-                const result = snoop(gs, this.ledger, this.book, actorId);
+                const result = snoop(gs, this.ledger, this.book, actorId, this.snoopSituation(actorId));
                 if (result.learned !== undefined) {
                     const known = this.overheardBy(actorId);
                     if (!known.includes(result.learned)) this.state.overheard = { ...(this.state.overheard || {}), [actorId]: [...known, result.learned] };
