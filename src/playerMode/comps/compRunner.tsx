@@ -3,7 +3,7 @@ import { ResultsVideo, videoLength } from "./compVideo";
 import { GameState, Houseguest } from "../../model";
 import { WeekRecord } from "../history";
 import { BigButton, Face, formatSeconds, Grid, Panel, Subtle, Title } from "../ui/common";
-import { CompDefinition, EnduranceDeals, isStaged, Opponent } from "./compTypes";
+import { CompDefinition, EnduranceDeals, isStaged, Opponent, SUDDEN_DEATH_WORST, SuddenDeath } from "./compTypes";
 import { seededRand } from "./random";
 import { StageContext, StageInfo } from "./compUi";
 import { compsInPlay$ } from "../../subjects/subjects";
@@ -74,13 +74,15 @@ interface CompPlayProps {
     onSkip?: () => void;
     // the player's score so far (and answers, in question comps), saved now and then: reloading mid-comp
     // leaves them with it. Online, the other players see it come in.
-    onReport?: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
+    onReport?: (score: number | null, answers?: boolean[], picks?: (number | string)[]) => void; // null: no score yet
     // online: the other players in it, playing at the same time
     live?: LiveScore[];
     // they left in the middle of their turn: no do-overs, this is their score
     forfeitScore?: number;
     // online: hand in the score as soon as it's done (the standings come next, while the others finish)
     autoSubmit?: boolean;
+    // a tie for first: one round of the comp (a fresh one), and its score is the round's (see SuddenDeath)
+    suddenDeath?: SuddenDeath;
 }
 
 // Another player's score in a comp everyone's playing at the same time.
@@ -172,16 +174,32 @@ export function CompPlay(props: CompPlayProps) {
             answers.current.length ? [...answers.current] : undefined,
             picks.current.length ? [...picks.current] : undefined,
         ] as const;
+    // sudden death: the round is over (answered, or out of time). Its score goes in after a moment to see how it went
+    const sd = props.suddenDeath;
+    const sdOver = React.useRef(false);
+    const endRound = () => {
+        if (sdOver.current) return;
+        sdOver.current = true;
+        const a = answers.current.length ? [...answers.current] : undefined;
+        const p = picks.current.length ? [...picks.current] : undefined;
+        const ctx = { seed: props.seed, gameState: props.gameState, history: props.history, participants: props.participants };
+        const s = (a || p) && props.comp.progress ? props.comp.progress({ answers: a, picks: p }, 1, ctx) : SUDDEN_DEATH_WORST;
+        setTimeout(() => onScore(s, a, p), 900);
+    };
     const recordAnswer = React.useCallback(
         (index: number, correct: boolean | undefined, pick?: number | string) => {
             if (correct !== undefined) answers.current[index] = correct;
             if (pick !== undefined) picks.current[index] = pick;
+            if (sd) {
+                if (index === 0) endRound();
+                return;
+            }
             if (pick !== undefined && rebot) setRounds(picks.current.length);
-            // online: the others see the round come in
-            if (onReport && lastReported.current !== null) onReport(lastReported.current, ...sofar());
+            // online: the others see the round come in (and wait for it before their next round: see useBehind)
+            if (onReport) onReport(lastReported.current, ...sofar());
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [onReport, rebot],
+        [onReport, rebot, sd],
     );
     const playStartRef = React.useRef(0);
     playStartRef.current = playStart;
@@ -205,11 +223,13 @@ export function CompPlay(props: CompPlayProps) {
         (s: number) => {
             if (done.current) return;
             done.current = true;
+            if (sd) return endRound();
             setScore(s);
             setPhase("done");
             if (autoSubmit) submit(s);
         },
-        [autoSubmit, submit],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [autoSubmit, submit, sd],
     );
     const report = React.useCallback(
         (s: number) => {
@@ -303,6 +323,12 @@ export function CompPlay(props: CompPlayProps) {
             <div className="bbb-comp-emoji">{props.comp.emoji}</div>
             <Title>{props.comp.name}</Title>
             <Subtle>{props.title}</Subtle>
+            {sd && (
+                <p className="bbb-sudden-death">
+                    ⚡ <b>Sudden death, round {sd.round}</b>: one round, and the best score in it wins. Still level, and you go again
+                    (after {sd.rounds} {sd.rounds === 1 ? "round" : "rounds"}, the tiebreaker decides it).
+                </p>
+            )}
         </div>
     );
 

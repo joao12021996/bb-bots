@@ -2,7 +2,7 @@ import React from "react";
 import { Houseguest } from "../../model";
 import { pressable, Subtle, Title } from "../ui/common";
 import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
-import { useAnimationFrame } from "./compUi";
+import { StageScores, useAnimationFrame, useBehind } from "./compUi";
 import { clamp, gaussian, Rand, sample, seededRand, shuffled } from "./random";
 
 // ---------------- Who's Missing? ----------------
@@ -10,7 +10,7 @@ import { clamp, gaussian, Rand, sample, seededRand, shuffled } from "./random";
 // with the same time to study each.
 
 export const MISSING_ROUNDS = 8;
-export const MISSING_LOOK_MS = 4000; // how long each line-up is up
+export const MISSING_LOOK_MS = 5000; // how long each line-up is up
 
 export interface MissingRound {
     lineup: number[]; // houseguest ids, in the order shown
@@ -50,7 +50,13 @@ function WhosMissing(props: CompProps) {
     const [last, setLast] = React.useState<boolean | null>(null);
     const byId = (id: number) => hgs.find((hg) => hg.id === id);
     const r = rounds[round];
-    const { finish, report, recordAnswer } = props;
+    const { finish, report, recordAnswer, pauseClock } = props;
+    // online: the next line-up waits until the other players have answered this one (the clock stops meanwhile)
+    const { names: behind, canSkip } = useBehind(round + 1);
+    const holding = phase === "after" && round + 1 < MISSING_ROUNDS && behind.length > 0 && !canSkip;
+    React.useEffect(() => {
+        if (pauseClock) pauseClock(holding);
+    }, [holding, pauseClock]);
 
     React.useEffect(() => {
         if (phase !== "look" || !r) return;
@@ -59,7 +65,7 @@ function WhosMissing(props: CompProps) {
     }, [phase, round, r]);
 
     React.useEffect(() => {
-        if (phase !== "after") return;
+        if (phase !== "after" || holding) return;
         const timer = setTimeout(() => {
             if (round + 1 >= MISSING_ROUNDS) return;
             setRound(round + 1);
@@ -67,7 +73,7 @@ function WhosMissing(props: CompProps) {
             setLast(null);
         }, 1200);
         return () => clearTimeout(timer);
-    }, [phase, round]);
+    }, [phase, round, holding]);
 
     const pick = (id: number) => {
         if (phase !== "pick") return;
@@ -100,6 +106,8 @@ function WhosMissing(props: CompProps) {
             ) : (
                 <>
                     <Subtle>{phase === "after" ? (last ? "✅ Right!" : `❌ It was ${byId(r.missing)?.name}.`) : "Someone's gone. Who's missing?"}</Subtle>
+                    {holding && <Subtle>⏳ Waiting for {behind.join(", ")} to finish the round…</Subtle>}
+                    {phase === "after" && <StageScores done={round + 1} />}
                     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6, margin: "10px 0", opacity: 0.75 }}>
                         {shuffled(seededRand(round + 1), left).map((id) => (
                             <Face key={id} hg={byId(id)} size={40} />

@@ -1689,8 +1689,8 @@ describe("tiebreaker", () => {
         controller.prompt$.subscribe((p) => (prompt = p));
         let winner = -1;
         const seen: string[] = [];
-        // plain scores: what you see is the score, so only equal scores tie
-        const comp = { ...WEEKLY_COMPS[0], format: (sc: number) => `${sc}` };
+        // plain scores: what you see is the score, so only equal scores tie (and not played in rounds: no sudden death)
+        const comp = { ...WEEKLY_COMPS[0], format: (sc: number) => `${sc}`, progress: undefined };
         (controller as any).runComp("HoH", comp, ids.map((id) => controller.player(id)), (id: number) => (winner = id));
         for (let guard = 0; guard < 50 && winner < 0; guard++) {
             const p = prompt as unknown as Prompt;
@@ -1841,7 +1841,7 @@ describe("knockout comps", () => {
             for (let guard = 0; guard < 1500; guard++) {
                 const p = prompt as Prompt | null;
                 if (!p || p.kind === "gameOver") break;
-                if (p.kind === "knockout" && p.name !== "Memory Duel" && p.name !== "Tainted Wine" && p.name !== "Veto Draw") {
+                if (p.kind === "knockout" && p.name !== "Memory Duel" && p.name !== "Tainted Wine" && p.name !== "Veto Draw" && p.name !== "Sudden death") {
                     boards.push(p);
                     if (onBoard) onBoard(controller, p, boards.length);
                 }
@@ -3628,7 +3628,7 @@ describe("watching comps you're not in", () => {
         // a tie for first plays out a tiebreaker, to watch as well
         for (let guard = 0; guard < 20 && winner < 0; guard++) {
             const next = prompt as unknown as Prompt;
-            if (next.kind === "hideResults") next.onDone();
+            if (next.kind === "hideResults" || next.kind === "knockout") next.onDone();
             else if (next.kind === "handoff") next.next();
             else break;
         }

@@ -1,7 +1,7 @@
 import { Episode, EpisodeType, getById, Houseguest } from "../model";
 import { hashcode, rng } from "../utils";
 import { newEpisode } from "../subjects/subjects";
-import { CompDefinition, EnduranceDeals, Opponent } from "./comps/compTypes";
+import { CompDefinition, EnduranceDeals, Opponent, RoundData, SUDDEN_DEATH_WORST } from "./comps/compTypes";
 import { CompRole, THROW_EFFORT, throwChance } from "./comps/throwing";
 import { HumanRounds } from "./comps/standings";
 
@@ -10,6 +10,7 @@ import { botPour, botSwaps, claimLine, Pour, STRIKES_OUT, TAINTED_WINE_ID, TAINT
 import { Sip } from "./comps/wineSip";
 import { CompLimits, pickQuickComp, pickWeeklyComp } from "./comps";
 import { sample, seededRand } from "./comps/random";
+import { listNames } from "../utils/listStrings";
 import { CompResult, LiveScore, settleResults, tiedForFirst } from "./comps/compRunner";
 import { shiftRelationship } from "./social/socialActions";
 import { botGuess, closestGuesses, makeTiebreaker, TiebreakGuess } from "./comps/tiebreaker";
@@ -333,7 +334,7 @@ export abstract class ControllerComps extends ControllerCore {
                 spectating: !this.sealed(),
                 sealed: this.sealed(),
                 tiedIds: tie ? tiedIds : undefined,
-                onDone: () => (tie ? this.tiebreak(title, tiedIds, seed, done) : done(tiedIds[0])),
+                onDone: () => (tie ? this.settleTie(title, comp, tiedIds, seed, results, done) : done(tiedIds[0])),
             });
             return;
         }
@@ -355,7 +356,7 @@ export abstract class ControllerComps extends ControllerCore {
                 results,
                 sealed: this.sealed(),
                 tiedIds: tiebreak ? tiedIds : undefined,
-                onDone: tiebreak ? () => this.tiebreak(title, tiedIds, seed, done) : () => done(tiedIds[0]),
+                onDone: tiebreak ? () => this.settleTie(title, comp, tiedIds, seed, results, done) : () => done(tiedIds[0]),
             });
         };
         // a secret Head of Household comp: you play blind (nobody else's score) and there are no deals on the wall
@@ -1033,6 +1034,93 @@ export abstract class ControllerComps extends ControllerCore {
         };
 
         duel(1, queue[0], queue[1]);
+    }
+
+    // A tie for first. A comp played in rounds goes to sudden death: the tied play on, a round at a time, until one
+    // of them is ahead; other comps (and a sudden death that goes on longer than the comp itself) go to the tiebreaker.
+    protected settleTie(title: string, comp: CompDefinition, tiedIds: number[], seed: number, results: CompResult[], done: (winnerId: number) => void) {
+        if (!comp.progress) return this.tiebreak(title, tiedIds, seed, done);
+        const rounds = Math.max(1, ...results.map((r) => Math.max((r.answers || []).length, (r.picks || []).length)));
+        this.suddenDeath(title, comp, tiedIds, seed, rounds, done, 1);
+    }
+
+    // One round of sudden death: everyone tied plays one fresh round of the comp (players all at once online), and it's
+    // scored on its own. One clear best wins; those level at the top go again; past `rounds` rounds, the tiebreaker.
+    protected suddenDeath(
+        title: string,
+        comp: CompDefinition,
+        tiedIds: number[],
+        seed: number,
+        rounds: number,
+        done: (winnerId: number) => void,
+        round: number
+    ) {
+        if (round > rounds) return this.tiebreak(title, tiedIds, seed, done);
+        const sdSeed = hashcode(`${seed}:sudden:${round}`);
+        const tied = tiedIds.map((id) => this.player(id));
+        const ctx = (playerId?: number) => ({ seed: sdSeed, gameState: this.gameState, history: this.compHistory, participants: tied, playerId });
+        const scoreOf = (r: RoundData) =>
+            (r.answers && r.answers.length) || (r.picks && r.picks.length) ? comp.progress!(r, 1, ctx()) : SUDDEN_DEATH_WORST;
+        // a bot plays the same fresh round, and only its first round counts
+        const botRound = (hg: Houseguest) =>
+            scoreOf(comp.simulate(ctx(hg.id), this.botSkill(hg, `${sdSeed}:sd`), seededRand(hashcode(`${sdSeed}:bot:${hg.id}`))));
+        const scores: { [id: number]: number } = {};
+        tied.filter((hg) => !this.isHuman(hg)).forEach((hg) => (scores[hg.id] = botRound(hg)));
+        const humans = this.playingHumans(tied);
+        this.gather<number>(
+            `sudden:${seed}:${round}`,
+            humans,
+            title,
+            (player) => `${player.name}'s turn: sudden death`,
+            (player, moreToPlay, answer) => ({
+                kind: "compPlay",
+                title,
+                comp,
+                participants: tied,
+                playerId: player.id,
+                seed: sdSeed,
+                opponents: [],
+                moreToPlay,
+                suddenDeath: { round, rounds },
+                onScore: (score) => answer(typeof score === "number" && isFinite(score) ? score : SUDDEN_DEATH_WORST),
+            }),
+            (answers) => {
+                humans.forEach((h) => (scores[h.id] = answers[h.id]));
+                // a bot standing in for an away player plays, but can't win it for them while a player can
+                const playing = tiedIds.filter((id) => !this.stoodIn(id));
+                const counted = playing.length > 0 ? playing : tiedIds;
+                const best = Math.max(...counted.map((id) => scores[id]));
+                const leaders = counted.filter((id) => scores[id] === best);
+                const winnerId = leaders.length === 1 ? leaders[0] : undefined;
+                const names = (ids: number[]) => listNames(ids.map((id) => this.player(id).name));
+                const sealed = this.sealed();
+                const last = round >= rounds;
+                const lines = sealed
+                    ? [`⚡ Sudden death, round ${round}, is over.`]
+                    : winnerId !== undefined
+                    ? [`⚡ Sudden death, round ${round}: ${this.player(winnerId).name} comes out ahead, and wins the ${comp.name}!`]
+                    : [
+                          `⚡ Sudden death, round ${round}: ${names(leaders)} are still level.`,
+                          last ? `That's as many rounds as the ${comp.name} itself. The tiebreaker settles it.` : "Another round!",
+                      ];
+                const captions: { [id: number]: string } = {};
+                if (!sealed)
+                    tiedIds.forEach((id) => (captions[id] = id === winnerId ? "👑 ahead" : leaders.includes(id) ? "level" : "behind"));
+                this.show({
+                    kind: "knockout",
+                    title,
+                    lines,
+                    remaining: (sealed ? tiedIds : leaders).map((id) => this.player(id)),
+                    out: (sealed ? [] : tiedIds.filter((id) => !leaders.includes(id))).map((id) => this.player(id)),
+                    winnerId: sealed ? undefined : winnerId,
+                    emoji: "⚡",
+                    name: "Sudden death",
+                    captions,
+                    onDone: () => (winnerId !== undefined ? done(winnerId) : this.suddenDeath(title, comp, leaders, seed, rounds, done, round + 1)),
+                });
+            },
+            (player) => botRound(player)
+        );
     }
 
     // The tiebreaker: everyone tied for first hides a veto card, then the house is searched. The first card found

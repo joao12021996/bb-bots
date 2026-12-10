@@ -1472,7 +1472,8 @@ export class NetSession {
             if (this.compStarted[key] === undefined) this.compStarted[key] = Date.now();
             return null;
         }
-        if (p.name !== "onScore" || prompt.forfeitScore !== undefined) return null;
+        // (a sudden-death round's score is the round's, not the comp's: nothing to check it against)
+        if (p.name !== "onScore" || prompt.forfeitScore !== undefined || prompt.suddenDeath) return null;
         const [score, answers, picks] = p.args || [];
         const started = this.compStarted[key];
         const ctx = { seed: prompt.seed, gameState: this.controller.gameState, history: this.controller.compHistory, participants: prompt.participants };

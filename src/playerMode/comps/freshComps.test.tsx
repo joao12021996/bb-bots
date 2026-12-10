@@ -30,7 +30,7 @@ describe("Who's Missing? and Rhythm Tap", () => {
             expect(r.options).toContain(r.missing);
             expect(r.options.length).toBe(4);
             r.options.filter((id) => id !== r.missing).forEach((id) => expect(r.lineup).not.toContain(id));
-            expect(r.lookMs).toBe(4000); // every round the same
+            expect(r.lookMs).toBe(5000); // every round the same
         });
         expect(a[MISSING_ROUNDS - 1].lineup.length).toBeGreaterThan(a[0].lineup.length);
     });

@@ -7,7 +7,7 @@ import { CastOptionsOverride } from "../components/episode/episodeFactory";
 import { Scene } from "../components/episode/scenes/scene";
 import { JoinedAt, WeekRecord } from "./history";
 import { Difficulty, SeasonRules } from "./rules";
-import { CompDefinition, Opponent } from "./comps/compTypes";
+import { CompDefinition, Opponent, SuddenDeath } from "./comps/compTypes";
 import { Claim, Pour } from "./comps/taintedWine";
 import { Sip } from "./comps/wineSip";
 import { VetoDraw } from "./comps/vetoDraw";
@@ -271,10 +271,12 @@ export type Prompt =
           live?: { humanIds: number[] };
           // they left in the middle of their turn: no do-overs, this is their score
           forfeitScore?: number;
+          // a tie for first: one round, scored on its own (see SuddenDeath)
+          suddenDeath?: SuddenDeath;
           onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
           onStart?: () => void;
           onSkip?: () => void; // skip the comp: a bot plays it for them, at their own Comp score
-          onReport?: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
+          onReport?: (score: number | null, answers?: boolean[], picks?: (number | string)[]) => void; // null: no score yet
           // a deal on the wall: ask a bot to drop for safety (whether they did), or take a bot's offer
           onDeal?: (action: "ask" | "accept", botId: number, seconds: number) => boolean;
       }

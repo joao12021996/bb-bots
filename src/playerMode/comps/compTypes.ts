@@ -72,6 +72,15 @@ export interface RoundData {
     picks?: (number | string)[];
 }
 
+// Sudden death (a tie for first in a comp played in rounds): one more round each, scored with `progress`. A
+// player who doesn't get through the round at all scores this, below anything a round can score.
+export const SUDDEN_DEATH_WORST = -1e9;
+
+export interface SuddenDeath {
+    round: number; // 1, 2, ...
+    rounds: number; // as many as the comp itself had: after that, the tiebreaker
+}
+
 // Played in rounds: everyone's score is shown between them. A comp played in one go shows nobody's score
 // until everyone is done.
 export function isStaged(comp: CompDefinition): boolean {

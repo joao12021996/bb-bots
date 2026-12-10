@@ -275,6 +275,49 @@ export function useRivalsPlaying(): boolean {
     return !!info && info.playing.length > 0;
 }
 
+// Online, everyone plays each round together: the next round waits until every other player still playing has
+// finished this one (`n`: rounds done; `by`: how they're counted, rounds played or a knockout's rounds cleared).
+// Someone gone quiet can't hold everyone up for ever: after a while the player can go on without them.
+export const ROUND_WAIT_MS = 20000;
+
+export function useBehind(n: number, by: "rounds" | "score" = "rounds"): { names: string[]; canSkip: boolean } {
+    const info = React.useContext(StageContext);
+    const behind = (info ? info.playing : []).filter((p) => (by === "rounds" ? roundsPlayed(p) : p.score ?? 0) < n);
+    const names = behind.map((p) => p.hg.name);
+    const waiting = names.length > 0;
+    const [canSkip, setCanSkip] = React.useState(false);
+    React.useEffect(() => {
+        setCanSkip(false);
+        if (!waiting) return;
+        const t = setTimeout(() => setCanSkip(true), ROUND_WAIT_MS);
+        return () => clearTimeout(t);
+    }, [waiting, n]);
+    return { names, canSkip };
+}
+
+// The Next button between rounds, held while other players finish theirs.
+export function NextRoundButton(props: { n: number; by?: "rounds" | "score"; onNext: () => void; label: string; last?: boolean }) {
+    const { names, canSkip } = useBehind(props.n, props.by);
+    if (props.last || names.length === 0)
+        return (
+            <BigButton kind="success" onClick={props.onNext}>
+                {props.label}
+            </BigButton>
+        );
+    return (
+        <>
+            <BigButton kind="light" disabled onClick={() => undefined}>
+                ⏳ Waiting for {names.join(", ")} to finish the round
+            </BigButton>
+            {canSkip && (
+                <BigButton kind="light" onClick={props.onNext}>
+                    Go on without them
+                </BigButton>
+            )}
+        </>
+    );
+}
+
 // For comps' progress(): right answers, and the sum of the picks, in the first n rounds.
 export const rightSoFar = (r: RoundData, n: number) => (r.answers || []).slice(0, n).filter(Boolean).length;
 export const sumSoFar = (r: RoundData, n: number) =>
@@ -362,9 +405,12 @@ export function AnswerReveal(props: {
                 <Title>{reveal.verdict}</Title>
             </div>
             <StageScores done={reveal.index + 1} />
-            <BigButton kind="success" onClick={props.onNext}>
-                {props.last ? "See how I did" : props.nextLabel || "Next question"}
-            </BigButton>
+            <NextRoundButton
+                n={reveal.index + 1}
+                last={props.last}
+                onNext={props.onNext}
+                label={props.last ? "See how I did" : props.nextLabel || "Next question"}
+            />
         </div>
     );
 }
@@ -468,9 +514,7 @@ export function KnockoutPause(props: {
                 See how I did
             </BigButton>
         ) : (
-            <BigButton kind="success" onClick={props.onNext}>
-                Next round
-            </BigButton>
+            <NextRoundButton n={props.cleared} by="score" onNext={props.onNext} label="Next round" />
         );
     if (b) {
         const rows = [

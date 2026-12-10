@@ -468,6 +468,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         onReport={prompt.onReport}
                         live={prompt.live ? controller.liveScores(prompt.seed, prompt.live.humanIds) : undefined}
                         forfeitScore={prompt.forfeitScore}
+                        suddenDeath={prompt.suddenDeath}
                         autoSubmit={!!session && !!prompt.live}
                     />
                 );

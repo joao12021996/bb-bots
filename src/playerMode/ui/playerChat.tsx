@@ -189,7 +189,9 @@ export function SocialDoneScreen(props: { session: NetSession; controller: Playe
     const by = controller.state.socialBy || {};
     const busy = Object.keys(by)
         .map(Number)
-        .filter((id) => id !== actorId && by[id].stage !== "done");
+        .filter((id) => id !== actorId && by[id].stage !== "done")
+        // only players still holding things up: not anyone gone, expelled, or with a bot playing for them
+        .filter((id) => controller.isHuman({ id }) && !controller.player(id).isEvicted && !controller.isRuleBreaker(id) && !controller.isAutopilot(id));
     return (
         <Panel>
             <Title>🗣️ {props.blockName}</Title>
