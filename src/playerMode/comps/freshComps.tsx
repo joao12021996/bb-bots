@@ -26,7 +26,7 @@ export function missingRounds(rand: Rand, houseguests: { id: number }[]): Missin
         const lineup = sample(rand, ids, size);
         const missing = lineup[Math.floor(rand() * lineup.length)];
         const decoys = sample(rand, ids.filter((id) => !lineup.includes(id)), 3);
-        return { lineup, missing, options: shuffled(rand, [missing, ...decoys]), lookMs: Math.max(1300, 2600 - 160 * round) };
+        return { lineup, missing, options: shuffled(rand, [missing, ...decoys]), lookMs: Math.max(2500, 5000 - 300 * round) }; // 5s to study the first line-up, under 3s by the last
     });
 }
 
@@ -64,7 +64,7 @@ function WhosMissing(props: CompProps) {
             setRound(round + 1);
             setPhase("look");
             setLast(null);
-        }, 800);
+        }, 1200);
         return () => clearTimeout(timer);
     }, [phase, round]);
 
