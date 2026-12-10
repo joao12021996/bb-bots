@@ -59,7 +59,7 @@ import { SpeechTone } from "./ui/speechPrompt";
 import { MEMORY_DUEL_ID } from "./comps/memoryDuel";
 import { DAY_PART, dayLabel, dayOf, totalWeeks } from "./days";
 import { ALL_POWERS, botExtraVote, botNullify, PowerId, POWERS, schedulePowers, surprisePowers } from "./social/powers";
-import { recordDaily } from "../career/daily";
+import { dailyPlaceCounter, recordDaily } from "../career/daily";
 import { encodeSeason, SeasonStoryData, SharedSeason } from "../career/seasonShare";
 import { recordRecent, winnerName } from "../career/recentSeasons";
 import { ShareSeasonLink } from "../career/seasonShareButton";
@@ -2440,9 +2440,11 @@ export class PlayerModeController extends ControllerHouse {
                 juryVotesFor: m.juryVotesFor,
                 juryVotesTotal: m.juryVotesTotal,
                 weeks: m.castSize - m.placement,
+                nominated: m.nominated,
                 season: encodeSeason(shared),
             });
-            countOnce(String(this.state.seed), "daily:end", counterName("daily:place", m.placement));
+            // the second: how everyone did on this day's season, for the daily card (see standingText)
+            countOnce(String(this.state.seed), "daily:end", counterName("daily:place", m.placement), dailyPlaceCounter(this.state.daily!, m.placement));
         } else {
             // any other season: kept for a while, to watch back from the start screen
             const me = cards[0] && cards[0].summary;

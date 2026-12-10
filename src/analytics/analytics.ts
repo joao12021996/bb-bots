@@ -20,8 +20,13 @@ let timer: any = null;
 // tests can watch what would be sent
 let sender: ((url: string, body: string) => void) | null = null;
 
+// The relay's web address (https://…/bb-relay), for its plain web requests: counts, short links, the daily.
+export function relayHttp(relay: string = RELAY_URL): string {
+    return relay.replace(/^ws/, "http").replace(/\/+$/, "");
+}
+
 export function countsUrl(relay: string = RELAY_URL): string {
-    return relay.replace(/^ws/, "http").replace(/\/+$/, "") + "/count";
+    return relayHttp(relay) + "/count";
 }
 
 function doNotTrack(): boolean {

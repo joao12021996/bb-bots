@@ -213,6 +213,53 @@
     overflow-x: auto;
 }
 
+/* the day's badges, and how everyone finished (DailyStandingView) */
+.bbb-daily-standing {
+    margin-top: 10px;
+}
+.bbb-daily-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.bbb-daily-places {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 70px;
+    margin-top: 6px;
+}
+.bbb-daily-place {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+}
+.bbb-daily-bar {
+    display: block;
+    width: 100%;
+    max-width: 26px;
+    border-radius: 4px 4px 0 0;
+    background: var(--bbb-muted);
+    opacity: 0.45;
+}
+.bbb-daily-place.is-mine .bbb-daily-bar {
+    background: var(--bbb-accent);
+    opacity: 1;
+}
+.bbb-daily-place small {
+    font-size: 0.7rem;
+    color: var(--bbb-muted);
+    margin-top: 2px;
+}
+.bbb-daily-place.is-mine small {
+    color: var(--bbb-text);
+    font-weight: 800;
+}
+
 /* ---------- a shared season, played back ---------- */
 .bbb-share-season {
     display: flex;

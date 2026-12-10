@@ -316,3 +316,65 @@ test("play counts: kept on disk between restarts, and behind a token when one is
     await second.relay.close();
     require("fs").rmSync(dir, { recursive: true, force: true });
 });
+
+function request(port, method, path, body, headers = {}) {
+    return new Promise((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port, path, method, headers: { "Content-Type": "text/plain", ...headers } }, (res) => {
+            let text = "";
+            res.on("data", (c) => (text += c));
+            res.on("end", () => resolve({ status: res.statusCode, text, headers: res.headers }));
+        });
+        req.on("error", reject);
+        if (body !== undefined) req.write(body);
+        req.end();
+    });
+}
+
+const CODE = "S1" + "abcdefghijklmnopqrstuvwxyz0123456789_-".repeat(40);
+
+test("short links: a season's code in, a short id out, and back again", async () => {
+    const { relay, port } = await start();
+    const site = { Origin: "https://spotlegame.co.uk" };
+    const made = await request(port, "POST", "/bb-relay/s", CODE, site);
+    assert.equal(made.status, 200);
+    assert.equal(made.headers["access-control-allow-origin"], "https://spotlegame.co.uk"); // the game can read the answer
+    const { id } = JSON.parse(made.text);
+    assert.match(id, /^[A-Za-z0-9_-]{10}$/);
+    // the same season, the same id
+    assert.equal(JSON.parse((await request(port, "POST", "/bb-relay/s", CODE, site)).text).id, id);
+    const back = await request(port, "GET", `/bb-relay/s/${id}`, undefined, site);
+    assert.equal(back.status, 200);
+    assert.equal(back.text, CODE);
+    assert.equal((await request(port, "GET", "/bb-relay/s/nothingHere", undefined, site)).status, 404);
+    assert.equal((await request(port, "GET", "/bb-relay/s/..%2F..%2Fetc", undefined, site)).status, 404);
+    // not a season code, or from another website
+    assert.equal((await request(port, "POST", "/bb-relay/s", "<script>alert(1)</script>", site)).status, 400);
+    assert.equal((await request(port, "POST", "/bb-relay/s", CODE, { Origin: "https://evil.example" })).status, 403);
+    await relay.close();
+});
+
+test("short links: capped per address and in all, too big is refused, and kept on disk", async () => {
+    const dir = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "bb-relay-"));
+    const first = await start({ dataDir: dir, linkPostsPerMinute: 3, maxLinks: 2, maxLinkBody: 4000 });
+    assert.equal((await request(first.port, "POST", "/bb-relay/s", CODE + "a")).status, 200);
+    assert.equal((await request(first.port, "POST", "/bb-relay/s", CODE + "b")).status, 200);
+    assert.equal((await request(first.port, "POST", "/bb-relay/s", CODE + "c")).status, 507); // full
+    assert.equal((await request(first.port, "POST", "/bb-relay/s", CODE + "d")).status, 429); // too many from here
+    const id = first.relay.storeLink(CODE + "a").id;
+    await first.relay.close();
+    const second = await start({ dataDir: dir, maxLinkBody: 4000 });
+    assert.equal((await request(second.port, "GET", `/bb-relay/s/${id}`)).text, CODE + "a");
+    assert.equal((await request(second.port, "POST", "/bb-relay/s", "S1" + "x".repeat(5000))).status, 413);
+    await second.relay.close();
+    require("fs").rmSync(dir, { recursive: true, force: true });
+});
+
+test("the daily: anyone can see how many finished in each place, and nothing else", async () => {
+    const { relay, port } = await start({ statsToken: "secret" });
+    relay.addCounts(["daily:2026-12-09:place:1", "daily:2026-12-09:place:3", "daily:2026-12-09:place:3", "daily:2026-12-08:place:2", "visit"]);
+    const { status, text } = await get(port, "/bb-relay/daily?d=2026-12-09");
+    assert.equal(status, 200);
+    assert.deepEqual(JSON.parse(text), { places: { 1: 1, 3: 2 }, total: 3 });
+    assert.deepEqual(JSON.parse((await get(port, "/bb-relay/daily?d=nonsense")).text), { places: {}, total: 0 });
+    await relay.close();
+});

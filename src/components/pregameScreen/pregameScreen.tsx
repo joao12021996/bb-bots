@@ -18,7 +18,8 @@ import { t } from "../../i18n/i18n";
 import { SavedSeasons } from "../../playerMode/ui/savedSeasons";
 import { DailyCard } from "../../playerMode/ui/dailyCard";
 import { RecentSeasons } from "../../playerMode/ui/recentSeasons";
-import { seasonFromUrl, storyFromUrl } from "../../career/seasonShare";
+import { decodeSeason, seasonFromUrl, storyFromUrl } from "../../career/seasonShare";
+import { codeForShortId, shortIdFromUrl } from "../../career/shortLinks";
 import { SeasonReplay } from "../../career/seasonReplay";
 
 // An invite link (?join=CODE) opens the join screen, once.
@@ -50,6 +51,21 @@ export class PregameScreen extends React.Component<PregameScreenProps, PregameSc
         // a link to a season someone played: it plays back
         const watch = !inviteHandled ? seasonFromUrl() : null;
         const story = !!watch && storyFromUrl();
+        // a short link to one: ask the relay for the season behind it
+        const shortId = !inviteHandled && !watch ? shortIdFromUrl() : null;
+        if (shortId) {
+            const wantsStory = storyFromUrl();
+            try {
+                window.history.replaceState(null, "", window.location.pathname);
+            } catch (e) {
+                // fine: the link just stays in the address bar
+            }
+            codeForShortId(shortId).then((found) => {
+                const season = found ? decodeSeason(found) : null;
+                if (season) pushToMainContentStream(<SeasonReplay season={season} story={wantsStory} onDone={() => dealNewCast()} />, Screens.Ingame);
+                else window.alert("That season link didn't open: it may have expired, or the server is busy. Try again in a little while.");
+            });
+        }
         if (watch) {
             try {
                 window.history.replaceState(null, "", window.location.pathname);

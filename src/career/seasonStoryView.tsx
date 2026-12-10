@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { encodeSeason, seasonLink, SharedSeason } from "./seasonShare";
+import { linkToShare } from "./shortLinks";
 import { juryVoteOf, momentsOf, SeasonStory, StoryChapter, writeStory } from "./seasonStory";
 import { ordinal } from "./career";
 
@@ -323,7 +324,7 @@ export function SeasonStoryView(props: { season: SharedSeason; onClose: () => vo
     const { season } = props;
     const story = React.useMemo(() => writeStory(season), [season]);
     const [shared, setShared] = React.useState<"idle" | "copied" | "show">("idle");
-    const link = React.useMemo(() => storyLink(season), [season]);
+    const [link, setLink] = React.useState(() => storyLink(season));
     const close = React.useRef(props.onClose);
     close.current = props.onClose;
     React.useEffect(() => {
@@ -337,13 +338,16 @@ export function SeasonStoryView(props: { season: SharedSeason; onClose: () => vo
         };
     }, []);
     const share = async () => {
+        // a short link when the relay answers in time, the long one otherwise
+        const url = await linkToShare(encodeSeason(season), storyLink(season), true);
+        setLink(url);
         try {
             const nav = navigator as any;
             if (nav.share) {
-                await nav.share({ title: story.title, url: link });
+                await nav.share({ title: story.title, url });
                 return;
             }
-            await navigator.clipboard.writeText(link);
+            await navigator.clipboard.writeText(url);
             setShared("copied");
             setTimeout(() => setShared("idle"), 2500);
         } catch (e) {

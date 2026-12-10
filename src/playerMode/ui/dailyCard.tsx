@@ -1,5 +1,18 @@
 import React from "react";
-import { dailyBest, dailyKey, dailyNumber, dailyResult, dailyShareText, dailyStreak, msUntilNextDaily } from "../../career/daily";
+import {
+    dailyBadges,
+    dailyBest,
+    dailyKey,
+    dailyNumber,
+    DailyResult,
+    dailyResult,
+    dailyShareText,
+    DailyStanding,
+    dailyStreak,
+    msUntilNextDaily,
+    standingText,
+} from "../../career/daily";
+import { relayHttp } from "../../analytics/analytics";
 import { ordinal } from "../../career/career";
 import { loadPref, savePref } from "../../prefs/prefs";
 import { listSaves } from "../save/serialize";
@@ -8,6 +21,65 @@ import { cartoonFor } from "../../cartoon/cartoon";
 import { FaceEditor } from "./faceEditor";
 import { decodeSeason, SharedSeason } from "../../career/seasonShare";
 import { SeasonReplay } from "../../career/seasonReplay";
+
+// How everyone who finished the day's season did, from the relay. Null until it answers, or if it can't.
+function useStanding(key: string, finished: boolean): DailyStanding | null {
+    const [standing, setStanding] = React.useState<DailyStanding | null>(null);
+    React.useEffect(() => {
+        if (!finished || typeof fetch !== "function") return;
+        let live = true;
+        fetch(`${relayHttp()}/daily?d=${key}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((s) => {
+                if (live && s && typeof s.total === "number" && s.places && typeof s.places === "object") setStanding(s);
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [key, finished]);
+    return standing;
+}
+
+// The day's badges, and how you did against everyone else: how many finished in each place, yours marked.
+export function DailyStandingView(props: { result: DailyResult; streak: number; standing: DailyStanding | null }): JSX.Element | null {
+    const { result, standing } = props;
+    const badges = dailyBadges(result, props.streak);
+    const said = standing ? standingText(result.placement, standing) : null;
+    const places = Array.from({ length: result.castSize }, (_, i) => i + 1);
+    const most = standing ? Math.max(1, ...places.map((p) => standing.places[p] || 0)) : 1;
+    if (badges.length === 0 && !said) return null;
+    return (
+        <div className="bbb-daily-standing">
+            {badges.length > 0 && (
+                <div className="bbb-daily-badges">
+                    {badges.map((b) => (
+                        <span key={b.label} className="tag is-warning is-light">
+                            {b.emoji} {b.label}
+                        </span>
+                    ))}
+                </div>
+            )}
+            {said && standing && (
+                <>
+                    <p>{said.line}</p>
+                    <div className="bbb-daily-places" role="img" aria-label={`How everyone finished: ${places.map((p) => `${ordinal(p)}: ${standing.places[p] || 0}`).join(", ")}`}>
+                        {places.map((p) => {
+                            const n = standing.places[p] || 0;
+                            const mine = p === result.placement;
+                            return (
+                                <div key={p} className={"bbb-daily-place" + (mine ? " is-mine" : "")} title={`${ordinal(p)}: ${n} ${n === 1 ? "player" : "players"}`}>
+                                    <span className="bbb-daily-bar" style={{ height: `${Math.max(2, Math.round((n / most) * 48))}px` }} />
+                                    <small>{mine ? "you" : p === 1 ? "👑" : p}</small>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
 
 function untilNext(ms: number): string {
     const minutes = Math.ceil(ms / 60000);
@@ -40,6 +112,7 @@ export function DailyCard(props: {
     const season = React.useMemo(() => (result && result.season ? decodeSeason(result.season) : null), [result && result.season]); // eslint-disable-line react-hooks/exhaustive-deps
     const streak = dailyStreak(key);
     const best = dailyBest();
+    const standing = useStanding(key, !!result);
     // today's season, still going on this device
     const going = !result && props.onResume ? listSaves().find((s) => s.daily === key) : undefined;
 
@@ -73,6 +146,7 @@ export function DailyCard(props: {
                             : t("You finished {place} of {n} today. Come back tomorrow for a new house.", { place: ordinal(result.placement), n: result.castSize })}
                     </p>
                     <pre className="bbb-daily-share">{dailyShareText(result, streak)}</pre>
+                    <DailyStandingView result={result} streak={streak} standing={standing} />
                     <div className="bbb-daily-row">
                         <button type="button" className="button is-warning" onClick={share}>
                             {copied ? `✅ ${t("Copied")}` : `📤 ${t("Share your result")}`}

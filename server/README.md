@@ -57,6 +57,15 @@ curl "https://api.spotlegame.co.uk/bb-relay/counts?days=30"
 - `DATA_DIR`: where `counts.json` is kept (the setup script uses `/var/lib/bb-relay`). Not set: memory only.
 - `STATS_TOKEN`: if set, reading needs `?token=...`.
 
+## Short links and the daily
+
+- `POST /bb-relay/s` with a season's code (text/plain) answers `{"id":"Ab3dE9xYz1"}`; `GET /bb-relay/s/<id>` gives the
+  code back. The game shares `…/houseguests/?s=<id>` links, and falls back to the long `?season=` link when the relay
+  doesn't answer. Kept in `DATA_DIR/links/` (one small file each, about 8 KB), up to `MAX_LINKS` (default 50000).
+  20 new links a minute per address.
+- `GET /bb-relay/daily?d=2026-12-09`: how many finished that date's daily in each place, for the daily card's
+  "you did better than 61%". Only the `daily:<date>:place:<n>` counts; open to everyone, no token.
+
 ## Droplet setup: one command
 
 On the droplet that already runs CoSpotle, as root:

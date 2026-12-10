@@ -20,10 +20,17 @@
 // relay adds one to each for the day. That's all it keeps: no addresses, no ids, nothing linking one count to
 // another. GET /bb-relay/counts?days=30 reads them back (with ?token=... if STATS_TOKEN is set). They're kept in
 // DATA_DIR/counts.json when DATA_DIR is set, and in memory only otherwise.
+// GET /bb-relay/daily?d=2026-12-09 answers, for anyone, how many finished the daily of that date in each place
+// (the "daily:<date>:place:<n>" counters, and nothing else).
+//
+// Short links: POST /bb-relay/s with a season's code (text/plain) answers {"id": "..."}; GET /bb-relay/s/<id> gives
+// the code back. The id comes from the code itself, so the same season always gets the same one. Kept in
+// DATA_DIR/links/ (in memory without DATA_DIR), up to maxLinks of them.
 
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
+const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 
 const DEFAULTS = {
@@ -57,6 +64,10 @@ const DEFAULTS = {
     countPostsPerMinute: 30, // per address
     countDaysKept: 400,
     countSaveMs: 60000,
+    // short links
+    maxLinkBody: 64 * 1024, // a season's code is about 8 KB
+    maxLinks: Number(process.env.MAX_LINKS || 50000),
+    linkPostsPerMinute: 20, // per address
     // Which websites may connect. Comma-separated hostnames; ".example.com" also allows every subdomain.
     // A connection with no Origin at all (wscat, a health check) is let in: the per-address limits still apply.
     allowedOrigins: (process.env.ALLOWED_ORIGINS || ".spotlegame.co.uk,.github.io,localhost,127.0.0.1")
@@ -346,6 +357,110 @@ function createRelay(options = {}) {
         });
     }
 
+    // ---------- the daily, for everyone: how many finished in each place ----------
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    function dailyPlaces(date) {
+        const places = {};
+        let total = 0;
+        if (!DAY.test(date || "")) return { places, total };
+        const prefix = `daily:${date}:place:`;
+        // the daily of a date is played on that day, give or take time zones: look a little either side
+        Object.keys(counts).forEach((day) => {
+            Object.keys(counts[day]).forEach((k) => {
+                if (!k.startsWith(prefix)) return;
+                const place = Number(k.slice(prefix.length));
+                if (!Number.isInteger(place) || place < 1 || place > 32) return;
+                places[place] = (places[place] || 0) + counts[day][k];
+                total += counts[day][k];
+            });
+        });
+        return { places, total };
+    }
+
+    // ---------- short links ----------
+    const LINK_ID = /^[A-Za-z0-9_-]{6,16}$/;
+    const SEASON_CODE = /^[A-Za-z0-9_-]{16,}$/;
+    const linksDir = o.dataDir ? path.join(o.dataDir, "links") : "";
+    const memoryLinks = new Map();
+    let linkCount = 0;
+    if (linksDir) {
+        try {
+            linkCount = fs.readdirSync(linksDir).length;
+        } catch (e) {
+            // none yet
+        }
+    }
+    let linkPosts = new Map();
+
+    const linkIdOf = (code) => crypto.createHash("sha256").update(code).digest("base64url").slice(0, 10);
+
+    function readLink(id) {
+        if (!LINK_ID.test(id || "")) return null;
+        if (!linksDir) return memoryLinks.get(id) || null;
+        try {
+            return fs.readFileSync(path.join(linksDir, id), "utf8");
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // the id, or why not: "full", "bad"
+    function storeLink(code) {
+        if (typeof code !== "string" || !SEASON_CODE.test(code) || code.length > o.maxLinkBody) return { error: "bad" };
+        const id = linkIdOf(code);
+        const there = readLink(id);
+        if (there === code) return { id };
+        if (there !== null) return { error: "bad" }; // the same id for another code: never in practice
+        if (linkCount >= o.maxLinks) return { error: "full" };
+        if (linksDir) {
+            try {
+                fs.mkdirSync(linksDir, { recursive: true });
+                fs.writeFileSync(path.join(linksDir, id + ".tmp"), code);
+                fs.renameSync(path.join(linksDir, id + ".tmp"), path.join(linksDir, id));
+            } catch (e) {
+                console.error("Could not save a short link", e.message);
+                return { error: "full" };
+            }
+        } else memoryLinks.set(id, code);
+        linkCount++;
+        return { id };
+    }
+
+    function corsFor(req) {
+        const origin = req.headers.origin;
+        return origin && originAllowed(origin, o.allowedOrigins) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};
+    }
+
+    function handleNewLink(req, res) {
+        const cors = corsFor(req);
+        const done = (code, body) => {
+            res.writeHead(code, { ...cors, "Content-Type": body ? "application/json" : "text/plain", "Cache-Control": "no-store" });
+            res.end(body ? JSON.stringify(body) : "");
+        };
+        if (!originAllowed(req.headers.origin, o.allowedOrigins)) return done(403);
+        const ip = addressOf(req);
+        if ((linkPosts.get(ip) || 0) >= o.linkPostsPerMinute) return done(429);
+        count(linkPosts, ip, 1);
+        let body = "";
+        let tooBig = false;
+        req.on("data", (chunk) => {
+            if (tooBig) return;
+            body += chunk;
+            if (body.length > o.maxLinkBody) {
+                tooBig = true;
+                done(413);
+                req.destroy();
+            }
+        });
+        req.on("end", () => {
+            if (tooBig) return;
+            const out = storeLink(body.trim());
+            if (out.error === "full") return done(507);
+            if (out.error) return done(400);
+            done(200, { id: out.id });
+        });
+    }
+
     function health() {
         let peers = 0;
         rooms.forEach((room) => (peers += room.size));
@@ -379,6 +494,23 @@ function createRelay(options = {}) {
             }
             res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
             return res.end(JSON.stringify(readCounts(Number(query.get("days")))));
+        }
+        if (req.method === "GET" && (route === "/daily" || route === "/bb-relay/daily")) {
+            const query = new URLSearchParams((req.url || "").split("?")[1] || "");
+            res.writeHead(200, { ...corsFor(req), "Content-Type": "application/json", "Cache-Control": "public, max-age=60" });
+            return res.end(JSON.stringify(dailyPlaces(query.get("d"))));
+        }
+        if (req.method === "POST" && (route === "/s" || route === "/bb-relay/s")) return handleNewLink(req, res);
+        const linkRoute = route.match(/^(?:\/bb-relay)?\/s\/([^/]+)$/);
+        if (req.method === "GET" && linkRoute) {
+            const code = readLink(linkRoute[1]);
+            if (code === null) {
+                res.writeHead(404, { ...corsFor(req), "Content-Type": "text/plain" });
+                return res.end("No such link");
+            }
+            // a link never changes
+            res.writeHead(200, { ...corsFor(req), "Content-Type": "text/plain", "Cache-Control": "public, max-age=86400, immutable" });
+            return res.end(code);
         }
         res.writeHead(426, { "Content-Type": "text/plain" });
         res.end("This is a WebSocket relay.");
@@ -450,7 +582,10 @@ function createRelay(options = {}) {
     }, o.heartbeatMs);
 
     const countsTimer = setInterval(saveCounts, o.countSaveMs);
-    const countPostsTimer = setInterval(() => (countPosts = new Map()), 60000);
+    const countPostsTimer = setInterval(() => {
+        countPosts = new Map();
+        linkPosts = new Map();
+    }, 60000);
 
     return {
         server,
@@ -458,6 +593,9 @@ function createRelay(options = {}) {
         addCounts,
         readCounts,
         saveCounts,
+        dailyPlaces,
+        storeLink,
+        readLink,
         listen: () =>
             new Promise((resolve) => {
                 server.listen(o.port, o.host, () => resolve(server.address().port));

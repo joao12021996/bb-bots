@@ -64,3 +64,47 @@ describe("the daily season", () => {
         expect(won).not.toContain("🔥");
     });
 });
+
+describe("the daily: badges, and how everyone else did", () => {
+    const { dailyBadges, standingText, dailyPlaceCounter } = require("./daily");
+
+    it("earns badges for what the day went like", () => {
+        const labels = (r: DailyResult, streak = 0) => dailyBadges(r, streak).map((b: { label: string }) => b.label);
+        expect(labels(result("a", { won: true, placement: 1, juryVotesFor: 5, juryVotesTotal: 5, nominated: 0 }), 7)).toEqual([
+            "Won the day",
+            "Every jury vote",
+            "Never nominated",
+            "Comp beast",
+            "7 days in a row",
+        ]);
+        expect(labels(result("a", { placement: 3, hohWins: 0, vetoWins: 0, nominated: 2 }), 2)).toEqual(["Made the final three"]);
+        expect(labels(result("a", { placement: 9, hohWins: 0, vetoWins: 0 }))).toEqual([]); // results from before `nominated`: no shield
+    });
+
+    it("compares with everyone who finished, and says nothing with too few", () => {
+        expect(dailyPlaceCounter("2026-12-09", 3)).toBe("daily:2026-12-09:place:3");
+        expect(standingText(3, { places: { 1: 1, 3: 1 }, total: 2 })).toBeNull();
+        const s = standingText(3, { places: { 1: 2, 2: 3, 3: 5, 7: 6, 12: 4 }, total: 20 });
+        expect(s!.better).toBe(50);
+        expect(s!.line).toBe("20 players have finished today's season. You did better than 50% of them.");
+    });
+
+    it("draws how everyone finished on the card, yours marked", () => {
+        const React = require("react");
+        const ReactDOM = require("react-dom");
+        const { act } = require("react-dom/test-utils");
+        const { DailyStandingView } = require("../playerMode/ui/dailyCard");
+        const div = document.createElement("div");
+        act(() => {
+            ReactDOM.render(
+                React.createElement(DailyStandingView, { result: result("a", { placement: 3, castSize: 5 }), streak: 3, standing: { places: { 1: 2, 3: 4, 5: 1 }, total: 7 } }),
+                div
+            );
+        });
+        expect(div.querySelectorAll(".bbb-daily-place").length).toBe(5);
+        expect(div.querySelector(".bbb-daily-place.is-mine")!.getAttribute("title")).toBe("3rd: 4 players");
+        expect(div.textContent).toContain("3 days in a row");
+        expect(div.textContent).toContain("better than 14%");
+        ReactDOM.unmountComponentAtNode(div);
+    });
+});
