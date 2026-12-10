@@ -17,6 +17,7 @@ import { HostOnlineButton, joinCodeFromUrl, PublicGames, QuickPlayButton, Rejoin
 import { t } from "../../i18n/i18n";
 import { SavedSeasons } from "../../playerMode/ui/savedSeasons";
 import { DailyCard } from "../../playerMode/ui/dailyCard";
+import { RecentSeasons } from "../../playerMode/ui/recentSeasons";
 import { seasonFromUrl, storyFromUrl } from "../../career/seasonShare";
 import { SeasonReplay } from "../../career/seasonReplay";
 
@@ -189,6 +190,11 @@ export class PregameScreen extends React.Component<PregameScreenProps, PregameSc
                     </div>
                 </div>
                 <SavedSeasons onResume={(id) => resumeSavedSeason(id)} />
+                <RecentSeasons
+                    onReview={(season) =>
+                        pushToMainContentStream(<SeasonReplay season={season} doneLabel="← Back" onDone={() => dealNewCast()} />, Screens.Ingame)
+                    }
+                />
                 <p className="bbb-steps">
                     <TopbarLink
                         onClick={() => {

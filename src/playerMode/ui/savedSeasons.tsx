@@ -4,7 +4,7 @@ import { downloadText, pickTextFile } from "../../prefs/backup";
 import { difficultyLabel } from "../rules";
 import { t } from "../../i18n/i18n";
 
-function ago(when: number): string {
+export function ago(when: number): string {
     const minutes = Math.max(0, Math.round((Date.now() - when) / 60000));
     if (minutes < 2) return t("just now");
     if (minutes < 60) return t("{n} minutes ago", { n: minutes });

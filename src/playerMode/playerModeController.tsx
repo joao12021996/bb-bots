@@ -60,6 +60,7 @@ import { DAY_PART, dayLabel, dayOf, totalWeeks } from "./days";
 import { ALL_POWERS, botExtraVote, botNullify, PowerId, POWERS, schedulePowers, surprisePowers } from "./social/powers";
 import { recordDaily } from "../career/daily";
 import { encodeSeason, SeasonStoryData, SharedSeason } from "../career/seasonShare";
+import { recordRecent, winnerName } from "../career/recentSeasons";
 import { ShareSeasonLink } from "../career/seasonShareButton";
 import { CreateStoryButton } from "../career/seasonStoryView";
 import { DailyGameOver } from "./ui/dailyCard";
@@ -2412,6 +2413,19 @@ export class PlayerModeController extends ControllerHouse {
                 season: encodeSeason(shared),
             });
             countOnce(String(this.state.seed), "daily:end", counterName("daily:place", m.placement));
+        } else {
+            // any other season: kept for a while, to watch back from the start screen
+            const me = cards[0] && cards[0].summary;
+            recordRecent({
+                key: String(this.state.seed),
+                when: Date.now(),
+                season: encodeSeason(shared),
+                winner: winnerName(shared),
+                castSize: shared.cast.length,
+                you: me && !this.watching ? { name: me.name, placement: me.placement } : undefined,
+                watched: this.watching || undefined,
+                online: !!this.net || undefined,
+            });
         }
         if (cards.some((c) => c.unlocked.length > 0)) setTimeout(() => playCue("achievement"), 2200);
         newEpisode(generateGameOver(new GameState(new MutableGameState(gs)), weekLabel));

@@ -126,3 +126,35 @@ describe("reviewing the day's season", () => {
         div.remove();
     });
 });
+
+describe("recent seasons", () => {
+    it("keeps the last few finished seasons (once each), to watch back from the start screen", () => {
+        window.localStorage.clear();
+        const { loadRecent, MAX_RECENT } = require("./recentSeasons");
+        const { RecentSeasons } = require("../playerMode/ui/recentSeasons");
+        const controller = playedSeason(91);
+        const kept = loadRecent();
+        expect(kept.length).toBe(1);
+        expect(kept[0].key).toBe(String(controller.state.seed));
+        expect(kept[0].you && kept[0].you.name).toBeTruthy();
+        expect(decodeSeason(kept[0].season)).not.toBeNull();
+
+        const { recordRecent } = require("./recentSeasons");
+        expect(recordRecent({ ...kept[0] })).toBe(false); // the same season again: not twice
+        for (let i = 0; i < MAX_RECENT + 2; i++) recordRecent({ ...kept[0], key: `x${i}` });
+        expect(loadRecent().length).toBe(MAX_RECENT);
+
+        let opened: any = null;
+        const div = document.createElement("div");
+        document.body.appendChild(div);
+        act(() => {
+            ReactDOM.render(<RecentSeasons onReview={(s: any) => (opened = s)} />, div);
+        });
+        expect(div.textContent).toContain("Your recent seasons");
+        const review = Array.from(div.querySelectorAll("button")).find((b) => /Review/.test(b.textContent || ""))!;
+        act(() => review.click());
+        expect(opened && opened.cast.length).toBe(10);
+        ReactDOM.unmountComponentAtNode(div);
+        div.remove();
+    });
+});
