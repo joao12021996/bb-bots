@@ -6,7 +6,7 @@ import { getById, PlayerProfile } from "../../model";
 import { cast$, pushToMainContentStream } from "../../subjects/subjects";
 import { Screens } from "../../components/topbar/topBar";
 import { actorOf, PlayerModeController, PlayerSave, Prompt } from "../playerModeController";
-import { NetSession, NetStatus, SessionOptions, setActiveSession, REACTIONS } from "../net/netSession";
+import { NetSession, NetStatus, SessionOptions, setActiveSession, sessionFor, REACTIONS } from "../net/netSession";
 import { clearTitleFlag, notifyState, NotifyState, setNotifications, turnWatcher } from "../net/notify";
 import { cleanRoomCode, joinLink, listPublicGames, newRoomCode, openRoom, parseInvite, PublicGame } from "../net/room";
 import { buildOnlineSeason, defaultSetup, houseOf, lobbyJury, maxHouse, minHouse } from "../net/lobby";
@@ -26,7 +26,8 @@ import { castSource, launch, showSeasonSoFar, Stepper } from "./playerSetup";
 const sessionOptions: SessionOptions = {
     launch: (controller: PlayerModeController, save: PlayerSave, fresh: boolean) => {
         showSeasonSoFar(save, fresh);
-        launch(controller);
+        const session = sessionFor(controller);
+        launch(controller, session ? `net:${session.code}` : undefined);
     },
 };
 

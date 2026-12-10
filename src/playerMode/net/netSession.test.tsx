@@ -1,7 +1,11 @@
+import React from "react";
+import ReactDOM from "react-dom";
+import { act } from "react-dom/test-utils";
 import { getById } from "../../model";
+import { PlayerModeScreen } from "../ui/playerModeScreen";
 import { actorOf, newPlayerSave, PlayerModeController, Prompt, Step } from "../playerModeController";
 import { answer, newGame } from "../testing";
-import { NetSession, SessionOptions, stateHash } from "./netSession";
+import { NetSession, SessionOptions, setActiveSession, stateHash } from "./netSession";
 import { FakeHub } from "./room";
 import { present$ } from "./presence";
 import { buildOnlineSeason, defaultSetup, houseOf } from "./lobby";
@@ -1126,6 +1130,103 @@ describe("real time", () => {
         expect(prompt(host).kind).toBe("gameOver");
         settle(hub, host);
         expectInSync(all);
+    });
+
+    it("the host comes back with an older copy: the season carries on from where everyone else is", () => {
+        const { hub, host, clients } = setup(8, [0, 3, 5], 13);
+        for (let i = 0; i < 20; i++) step(hub, [host, ...clients]);
+        const stale = (host as any).lastSavedJson as string;
+        for (let i = 0; i < 40; i++) step(hub, [host, ...clients]);
+        host.leave();
+        hub.flush();
+        for (let i = 0; i < 10; i++) step(hub, clients);
+        const now = clients.find((c) => c.amHost)!;
+        settle(hub, now);
+        const ahead = now.appliedInputs;
+        const weeks = now.controller!.state.history.length;
+        // back on a device that sorts first, and (a slow connection) sure it's alone before it hears from anyone
+        const back = NetSession.join(hub.join("0"), "TEST", opts, { playerId: 0, json: stale });
+        (back as any).takeOverAlone(50, 1e9);
+        hub.flush();
+        jest.advanceTimersByTime(200);
+        hub.flush();
+        const all = [...clients, back];
+        expect(all.filter((s) => s.amHost)).toEqual([now]);
+        settle(hub, now);
+        expect(now.appliedInputs).toBeGreaterThanOrEqual(ahead);
+        expect(now.controller!.state.history.length).toBe(weeks);
+        expect(back.localPlayerId).toBe(0);
+        expectInSync(all);
+        let guard = 0;
+        while (guard++ < 5000 && step(hub, all)) if (guard % 25 === 0) settle(hub, now);
+        settle(hub, now);
+        expectInSync(all);
+        expect(prompt(back).kind).toBe("gameOver");
+    });
+
+    it("a returning device waits for the others before carrying on alone from its own copy", () => {
+        const { hub, host, clients } = setup(8, [0, 3, 5], 13);
+        for (let i = 0; i < 20; i++) step(hub, [host, ...clients]);
+        const stale = (host as any).lastSavedJson as string;
+        hub.instant = false;
+        const back = NetSession.join(hub.join("0"), "TEST", opts, { playerId: 0, json: stale });
+        // nothing's arrived yet, but there are others in the room: it doesn't host from its copy
+        jest.advanceTimersByTime(60);
+        expect(back.amHost).toBe(false);
+        hub.flush();
+        expect(back.amHost).toBe(false);
+        expect([host, ...clients].filter((s) => s.amHost)).toEqual([host]);
+    });
+
+    it("a comp in play carries on when the device fetches the season again (as when the host changes)", () => {
+        const { hub, host, clients, all } = setup(10, [1, 4, 7], 23);
+        let mine: ReturnType<typeof ownScreens>[number] | undefined;
+        for (let guard = 0; guard < 5000 && !mine; guard++) {
+            mine = ownScreens(clients).find((o) => o.prompt.kind === "compPlay");
+            if (!mine) expect(step(hub, all)).toBe(true);
+        }
+        const guest = mine!.session;
+        const owner = mine!.owner;
+        setActiveSession(guest);
+        const div = document.createElement("div");
+        document.body.appendChild(div);
+        const draw = () =>
+            act(() => {
+                ReactDOM.render(<PlayerModeScreen key="net:TEST" controller={guest.controller!} />, div);
+            });
+        const flushScreen = () =>
+            act(() => {
+                jest.advanceTimersByTime(0);
+            });
+        draw();
+        // (screens update a moment after the season does, online)
+        return Promise.resolve()
+            .then(() => {
+                flushScreen();
+                const ready = Array.from(div.querySelectorAll("button")).find((b) => /I'm ready/.test(b.textContent || ""))!;
+                expect(ready).toBeDefined();
+                act(() => {
+                    ready.click();
+                });
+                hub.flush();
+                expect(div.querySelector(".bbb-countdown")).not.toBe(null);
+                // the device fetches the season again: a new controller, the same screen
+                const before = guest.controller;
+                (guest as any).room.send("snapReq", {}, (host as any).room.selfId);
+                hub.flush();
+                expect(guest.controller).not.toBe(before);
+                // rebuilt, the season says they'd started it: a screen opened now would show it over
+                expect((guest.controller!.personal$.value[owner] as any).forfeitScore).toBeDefined();
+                draw();
+                return Promise.resolve();
+            })
+            .then(() => {
+                flushScreen();
+                // ... but this one was up all along: still counting down to play
+                expect(div.querySelector(".bbb-countdown")).not.toBe(null);
+                ReactDOM.unmountComponentAtNode(div);
+                div.remove();
+            });
     });
 });
 

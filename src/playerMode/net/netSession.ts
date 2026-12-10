@@ -274,8 +274,10 @@ export function setActiveSession(session: NetSession) {
 }
 
 // The session playing this controller's season, if it's an online one.
+// The session a controller belongs to. One it has replaced (the season fetched again) still counts, so the screen
+// showing it stays an online screen until it follows the new one.
 export function sessionFor(controller: PlayerModeController): NetSession | null {
-    return active && active.controller === controller ? active : null;
+    return active && (active.controller === controller || active.hadController(controller)) ? active : null;
 }
 
 export class NetSession {
@@ -399,7 +401,7 @@ export class NetSession {
         if (rejoin) {
             session.wantPlayerId = rejoin.playerId;
             session.fallbackJson = rejoin.json;
-            session.hostWaitTimer = setTimeout(() => session.takeOverAlone(), opts.hostWaitMs ?? 6000);
+            session.hostWaitTimer = setTimeout(() => session.takeOverAlone(opts.hostWaitMs ?? 6000), opts.hostWaitMs ?? 6000);
         }
         session.emit();
         return session;
@@ -699,7 +701,15 @@ export class NetSession {
     }
 
     private lobbyData() {
-        return { slots: this.slots, claims: this.claims, started: this.started, setup: this.setup, cast: this.setup ? this.cast : [] };
+        // applied: how far into the season this host is (two hosts: the one further on stays, see onLobby)
+        return { slots: this.slots, claims: this.claims, started: this.started, setup: this.setup, cast: this.setup ? this.cast : [], applied: this.applied };
+    }
+
+    // Two devices both hosting (one came back and thought it was alone): the one further into the season stays host,
+    // so nobody's sent back to an older copy. Level: the smaller id.
+    private outranks(applied: number, peerId: string, otherApplied: number, otherId: string): boolean {
+        if (applied !== otherApplied) return applied > otherApplied;
+        return peerId < otherId;
     }
 
     private broadcastLobby() {
@@ -752,8 +762,15 @@ export class NetSession {
     }
 
     // A returning device found nobody hosting: it carries on alone, as the host, from its own copy.
-    private takeOverAlone() {
+    private takeOverAlone(waitMs: number = 6000, waited: number = 0) {
         if (this.hostId || !this.fallbackJson) return;
+        // others are in the room: someone's hosting, or about to be. Give them longer before carrying on from this
+        // device's own copy (it may be behind theirs)
+        waited += waitMs;
+        if (this.room.peers().length > 0 && waited < 5 * waitMs) {
+            this.hostWaitTimer = setTimeout(() => this.takeOverAlone(waitMs, waited), waitMs);
+            return;
+        }
         const save = migrateSave(deserialize<any>(this.fallbackJson));
         if (!save) return;
         this.isHost = true;
@@ -858,13 +875,20 @@ export class NetSession {
         data: { slots: Slot[]; claims: { [id: number]: string }; started: boolean; setup?: LobbySetup | null; cast?: CastCard[] },
         from: string
     ) {
+        const theirs = typeof (data as any).applied === "number" ? (data as any).applied : 0;
+        let demoted = false;
         if (this.isHost && from !== this.room.selfId) {
-            // two hosts (both thought they were alone): the smaller id stays host
-            if (this.room.selfId < from) {
-                this.room.send("lobby", this.lobbyData(), from);
+            // two hosts (both thought they were alone): the one further into the season stays host, and tells
+            // everyone, so devices that listened to the other one come back
+            if (this.outranks(this.applied, this.room.selfId, theirs, from)) {
+                this.broadcastLobby();
                 return;
             }
             this.isHost = false;
+            demoted = true;
+        } else if (!this.isHost && this.started && this.hostId && from !== this.hostId && this.connected(this.hostId)) {
+            // someone else claiming to host while ours is still here: only one further on than ours takes over
+            if (theirs < this.applied) return;
         }
         clearTimeout(this.hostWaitTimer);
         // the seat this device had: after a dropped connection the host may have let it go, so claim it back
@@ -878,6 +902,10 @@ export class NetSession {
         if (this.setup && this.setup.seats.some((s) => s.peerId === this.room.selfId)) this.notice = undefined;
         this.started = data.started || this.started;
         const mine = this.localPlayerId;
+        if (demoted && this.started && this.controller) {
+            // this device hosted from an older copy: take the season as the real host has it
+            this.room.send("snapReq", { hard: false }, from);
+        }
         if (mine === null && this.wantPlayerId !== null && !this.connected(this.claims[this.wantPlayerId])) {
             this.room.send("claim", { playerId: this.wantPlayerId }, from);
         } else if (this.started && (mine !== null || this.watching) && !this.controller) {
@@ -974,7 +1002,14 @@ export class NetSession {
         this.emit();
     }
 
+    private earlier = new WeakSet<PlayerModeController>(); // controllers this session has replaced
+
+    public hadController(controller: PlayerModeController): boolean {
+        return this.earlier.has(controller);
+    }
+
     private attach(controller: PlayerModeController) {
+        if (this.controller && this.controller !== controller) this.earlier.add(this.controller);
         this.controller = controller;
         clearInterval(this.idleBeat);
         if (controller.state.turnLimit) this.idleBeat = setInterval(() => this.checkIdle(), 1000);

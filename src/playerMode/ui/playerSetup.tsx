@@ -29,10 +29,10 @@ export { Stepper };
 
 let launches = 0;
 
-export function launch(controller: PlayerModeController) {
-    // a fresh screen for every season loaded: online, a device that fetches the season again gets a new
-    // controller, and the screen must follow it rather than keep showing the old one
-    const key = ++launches;
+export function launch(controller: PlayerModeController, screenKey?: string) {
+    // a fresh screen for every season loaded. Online, a device that fetches the same season again (screenKey: the
+    // room) keeps its screen, which follows the new controller: a comp being played isn't cut short
+    const key = screenKey || String(++launches);
     activatePlayerMode(controller, () => <PlayerModeScreen key={key} controller={controller} />);
 }
 

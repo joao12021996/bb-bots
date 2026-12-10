@@ -5,7 +5,7 @@ import { continueOverride$ } from "../../subjects/subjects";
 import { CompPlay, CompResults, LiveStandings } from "../comps/compRunner";
 import { isStaged } from "../comps/compTypes";
 import { actorOf, PlayerModeController, Prompt } from "../playerModeController";
-import { sessionFor } from "../net/netSession";
+import { getActiveSession, sessionFor } from "../net/netSession";
 import { BackAfterComp, PauseBar, TurnClock } from "./turnClock";
 import { watchForInspector } from "../net/inspectWatch";
 import { CheatReason, markCheater, onCheat } from "../anticheat";
@@ -302,12 +302,11 @@ export class PlayerModeScreen extends React.Component<Props, State> {
             });
     }
 
-    // a new season loaded into the same screen (online: fetched again): follow the new controller
+    // a new season loaded into the same screen (online: fetched again): follow the new controller. What's up
+    // stays up until the new controller's screens arrive, so a comp in play carries on (see compKey).
     componentDidUpdate(prev: Props) {
         if (prev.controller === this.props.controller) return;
         this.componentWillUnmount();
-        this.shown = null;
-        this.setState({ prompt: null, personal: {} });
         this.componentDidMount();
     }
 
@@ -356,7 +355,10 @@ export class PlayerModeScreen extends React.Component<Props, State> {
             this.shown = prompt;
             this.key++;
         }
-        const key = this.key;
+        // online, a comp keeps its place while the season is fetched again (the host left, or a device fell out of
+        // step): the same comp for the same player is the same game, played on without a restart or a forfeit
+        const compKey = prompt && prompt.kind === "compPlay" && getActiveSession() ? `comp:${prompt.seed}:${prompt.playerId}` : null;
+        const key = compKey || this.key;
         const banner = controller.bannerText();
         if (!prompt) {
             return (

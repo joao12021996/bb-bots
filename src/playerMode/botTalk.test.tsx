@@ -119,7 +119,8 @@ describe("talking to bots in a season", () => {
                 const bot = bots[socialTurns % bots.length];
                 const before = controller.state.actionsLeft;
                 const hi = controller.talkToBot(bot.id, "hey, how are you?")!;
-                expect(hi.lines.map((l) => l.who)).toEqual(["me", "bot"]);
+                // (a note can follow: a bot who can't keep some gossip in)
+                expect(hi.lines.filter((l) => l.who !== "note").map((l) => l.who)).toEqual(["me", "bot"]);
                 // starting to talk takes an action; then the whole conversation is covered
                 expect(controller.state.actionsLeft).toBe(before - 1);
                 expect(controller.talkStarted(0, bot.id)).toBe(true);
