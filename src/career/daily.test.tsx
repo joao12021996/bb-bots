@@ -57,7 +57,7 @@ describe("the daily season", () => {
 
     it("shares how far you got, without saying who did what", () => {
         const text = dailyShareText(result("2026-11-14"), 3);
-        expect(text.split("\n")).toEqual(["Houseguest Bots Daily #1", "🏠 4th of 12", "🟪🟪🟪🟪🟪🟪🟪🟪🚪⬛⬛⬛", "👑 2 · 🏅 1 · 🔥 3 days", "https://spotlegame.co.uk/houseguests/"]);
+        expect(text.split("\n")).toEqual(["Houseguests Daily #1", "🏠 4th of 12", "🟪🟪🟪🟪🟪🟪🟪🟪🚪⬛⬛⬛", "👑 2 · 🏅 1 · 🔥 3 days", "https://spotlegame.co.uk/houseguests/"]);
         const won = dailyShareText(result("2026-11-15", { placement: 1, won: true, juryVotesFor: 4, juryVotesTotal: 5 }));
         expect(won).toContain("🥇 Won · jury 4-1");
         expect(won).toContain("🟪🟪🟪🟪🟪🟪🟪🟪🟪🟪🟪👑");

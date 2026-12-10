@@ -21,6 +21,9 @@ import { RecentSeasons } from "../../playerMode/ui/recentSeasons";
 import { decodeSeason, seasonFromUrl, storyFromUrl } from "../../career/seasonShare";
 import { codeForShortId, shortIdFromUrl } from "../../career/shortLinks";
 import { SeasonReplay } from "../../career/seasonReplay";
+import { APP_NAME } from "../../playerMode/terms";
+import { ensureProfile, ProfileBadge } from "../../playerMode/ui/profilePage";
+import { profile$ } from "../../prefs/profile";
 
 // An invite link (?join=CODE) opens the join screen, once.
 let inviteHandled = false;
@@ -100,19 +103,26 @@ export class PregameScreen extends React.Component<PregameScreenProps, PregameSc
             <HasText>
                 <div className="bbb-hero">
                     <div className="bbb-hero-kicker">{t("Reality TV, simulated")}</div>
-                    <h1>Houseguest Bots</h1>
+                    <h1>{APP_NAME}</h1>
                     <p>
                         {t(
                             "Build a cast, add twists, and watch the bots scheme, compete and vote each other out, or move into the house yourself and try to outlast them."
                         )}
                     </p>
-                    <button className="button is-light bbb-hero-help" onClick={showTutorial}>
-                        📖 {t("How to play")}
-                    </button>
+                    <div className="bbb-hero-buttons">
+                        <button className="button is-light bbb-hero-help" onClick={showTutorial}>
+                            📖 {t("How to play")}
+                        </button>
+                        <ProfileBadge />
+                    </div>
                 </div>
                 <RejoinBanner />
                 <DailyCard
-                    onPlay={(name, imageURL) => startDaily(name, imageURL)}
+                    onPlay={(name, imageURL) => {
+                        // the first time: the profile page, then today's season as whoever they said they are
+                        const had = !!profile$.value;
+                        ensureProfile((p) => (had ? startDaily(name, imageURL) : startDaily(p.name, p.imageURL)));
+                    }}
                     onResume={(id) => resumeSavedSeason(id)}
                     onReview={(season) =>
                         pushToMainContentStream(<SeasonReplay season={season} doneLabel="← Back" onDone={() => dealNewCast()} />, Screens.Ingame)
@@ -155,7 +165,7 @@ export class PregameScreen extends React.Component<PregameScreenProps, PregameSc
                             {props.cast.length > 2 ? (
                                 <button
                                     className="button is-warning"
-                                    onClick={() => pushToMainContentStream(<PlayerSetup />, Screens.Ingame)}
+                                    onClick={() => ensureProfile(() => pushToMainContentStream(<PlayerSetup />, Screens.Ingame))}
                                 >
                                     {t("Play now")}
                                 </button>

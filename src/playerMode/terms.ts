@@ -2,7 +2,7 @@
 // trademarks. Change them here.
 
 export const SHOW_NAME = "The Houseguests";
-export const APP_NAME = "Houseguest Bots";
+export const APP_NAME = "Houseguests";
 
 export const HOH = "Head of Household"; // abbreviated "HoH"
 export const VETO = "Veto"; // the short word: "the Veto", "Veto Ceremony"

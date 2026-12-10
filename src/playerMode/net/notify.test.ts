@@ -29,7 +29,7 @@ describe("notifications for slow online seasons", () => {
         FakeNotification.answer = "granted";
         FakeNotification.shown = [];
         notify$.next(false);
-        document.title = "Houseguest Bots";
+        document.title = "Houseguests";
         clearTitleFlag();
         setHidden(false);
     });
@@ -53,7 +53,7 @@ describe("notifications for slow online seasons", () => {
         await setNotifications(true);
         expect(tell("Your move", "Vote", "turn")).toBe(false);
         expect(FakeNotification.shown).toEqual([]);
-        expect(document.title).toBe("Houseguest Bots");
+        expect(document.title).toBe("Houseguests");
     });
 
     it("with the tab in the background: a notification, and a mark in the tab's title until they're back", async () => {
@@ -61,9 +61,9 @@ describe("notifications for slow online seasons", () => {
         setHidden(true);
         expect(tell("Your move", "It's time to vote", "turn")).toBe(true);
         expect(FakeNotification.shown).toEqual([{ title: "Your move", body: "It's time to vote", tag: "turn" }]);
-        expect(document.title).toBe("● Your move · Houseguest Bots");
+        expect(document.title).toBe("● Your move · Houseguests");
         clearTitleFlag();
-        expect(document.title).toBe("Houseguest Bots");
+        expect(document.title).toBe("Houseguests");
     });
 
     it("off: still marks the tab's title, but shows nothing", () => {

@@ -22,14 +22,14 @@ export function StatsPage() {
     const [backupNote, setBackupNote] = React.useState("");
     const saveCopy = () => {
         const day = new Date().toISOString().slice(0, 10);
-        downloadText(`houseguest-bots-${day}.json`, JSON.stringify(makeBackup()));
+        downloadText(`houseguests-${day}.json`, JSON.stringify(makeBackup()));
         setBackupNote("Saved. Keep the file somewhere safe: loading it on any device brings everything back.");
     };
     const loadCopy = async () => {
         const text = await pickTextFile();
         if (text === null) return;
         const backup = parseBackup(text);
-        if (!backup) return setBackupNote("That file isn't a Houseguest Bots copy.");
+        if (!backup) return setBackupNote("That file isn't a Houseguests copy.");
         const has = describeBackup(backup);
         let ok = true;
         try {

@@ -5,7 +5,7 @@ import type { Section } from "./tutorialPage";
 
 export const HERO_FR = {
     kicker: "Comment jouer",
-    title: "Bienvenue dans Houseguest Bots",
+    title: "Bienvenue dans Houseguests",
     lead: "Tout ce qu'il faut savoir pour survivre à la maison, en deux minutes.",
 };
 

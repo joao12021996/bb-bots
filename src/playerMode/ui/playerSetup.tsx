@@ -18,6 +18,7 @@ import { DAILY_BOTS, dailyKey, dailySeed } from "../../career/daily";
 import { playPrelude, takeOver } from "../dailyPrelude";
 import { count } from "../../analytics/analytics";
 import { FaceEditor, Look } from "./faceEditor";
+import { profile$ } from "../../prefs/profile";
 import { PlayerModeScreen } from "./playerModeScreen";
 import { loadPref, savePref } from "../../prefs/prefs";
 import { statRoll } from "../../cartoon/cartoon";
@@ -100,11 +101,15 @@ export function PlayerSetup() {
     const [{ cast, hohPlaysVeto }] = React.useState(castSource);
     const total = cast.length;
     const [playerCount, setPlayerCount] = React.useState(1);
-    // players who joined under their own name; they come after the cast in `pool` and are never bots
-    const [customs, setCustoms] = React.useState<PlayerProfile[]>([]);
+    // players who joined under their own name; they come after the cast in `pool` and are never bots. This
+    // device's profile starts as Player 1 (tap a cast member to play as them instead).
+    const [me] = React.useState(() => profile$.value);
+    const [customs, setCustoms] = React.useState<PlayerProfile[]>(() =>
+        me ? [{ name: me.name, imageURL: me.imageURL || cartoonFor(me.name), social: 5, comp: 5 }] : []
+    );
     const [newName, setNewName] = React.useState("");
     const [newPhoto, setNewPhoto] = React.useState<string | null>(null);
-    const [selected, setSelected] = React.useState<number[]>([]); // pool indexes of the players
+    const [selected, setSelected] = React.useState<number[]>(() => (me ? [total] : [])); // pool indexes of the players
     const [botCount, setBotCount] = React.useState(Math.max(0, total - 1));
     const [botOrder, setBotOrder] = React.useState<number[]>(() => shuffle(cast.map((_, i) => i)));
     const [starting, setStarting] = React.useState(false);

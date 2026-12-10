@@ -71,7 +71,15 @@ export function AvatarBuilder(props: { look: CartoonLook; onChange: (look: Carto
     );
 }
 
-export function FaceEditor(props: { original: Look; current: Look; onSave: (look: Look) => void; onCancel: () => void }) {
+export function FaceEditor(props: {
+    original: Look;
+    current: Look;
+    onSave: (look: Look) => void;
+    onCancel: () => void;
+    saveLabel?: string;
+    cancelLabel?: string;
+    title?: string;
+}) {
     const [name, setName] = React.useState(props.current.name);
     const [look, setLook] = React.useState<CartoonLook>(() => lookFromURL(props.current.imageURL) || lookOf(props.current));
     // a photo of their own, if they'd rather (it was one already, or they upload one)
@@ -88,7 +96,7 @@ export function FaceEditor(props: { original: Look; current: Look; onSave: (look
 
     return (
         <div className="bbb-card-box bbb-face-editor">
-            <div className="bbb-card-title">✏️ Your name and avatar</div>
+            <div className="bbb-card-title">{props.title || "✏️ Your name and avatar"}</div>
             <div className="bbb-face-editor-top">
                 <img src={selected} alt="" />
                 <div className="bbb-face-editor-side">
@@ -122,10 +130,10 @@ export function FaceEditor(props: { original: Look; current: Look; onSave: (look
             <AvatarBuilder look={look} onChange={edit} />
             <div>
                 <button type="button" className="button is-success" onClick={() => props.onSave({ name: trimmed, imageURL: selected })}>
-                    Save
+                    {props.saveLabel || "Save"}
                 </button>{" "}
                 <button type="button" className="button is-light" onClick={props.onCancel}>
-                    Cancel
+                    {props.cancelLabel || "Cancel"}
                 </button>
             </div>
         </div>

@@ -55,6 +55,38 @@
 .bbb-hero-help {
     margin-top: 12px;
 }
+.bbb-hero-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.bbb-hero-buttons .bbb-hero-help {
+    margin-top: 0;
+}
+.bbb-profile-badge {
+    gap: 8px;
+}
+.bbb-profile-badge img {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.bbb-profile-badge span {
+    max-width: 14em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.bbb-profile-page {
+    max-width: 640px;
+    margin: 0 auto;
+}
+.bbb-profile-error {
+    color: var(--bbb-rose-text);
+    margin-top: 8px;
+}
 .bbb-tutorial {
     max-width: 760px;
     margin: 0 auto;

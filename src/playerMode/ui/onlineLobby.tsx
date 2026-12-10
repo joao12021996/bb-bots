@@ -17,6 +17,8 @@ import { inlineBlobImages, readOnlineSave, clearOnlineSave } from "../save/seria
 import { BigButton, Face, Grid, Loading, Panel, Subtle, Title } from "./common";
 import { cartoonFor } from "../../cartoon/cartoon";
 import { FaceEditor } from "./faceEditor";
+import { ensureProfile } from "./profilePage";
+import { profile$ } from "../../prefs/profile";
 import { castSource, launch, showSeasonSoFar, Stepper } from "./playerSetup";
 
 // ---------- starting and joining ----------
@@ -55,17 +57,20 @@ export function HostOnlineButton(props: { disabled?: boolean }) {
             <button
                 className="button is-warning"
                 disabled={props.disabled || busy}
-                onClick={async () => {
-                    setBusy(true);
-                    setError(null);
-                    try {
-                        await hostOnlineGame();
-                    } catch (e) {
-                        console.error(e);
-                        setError(t("Couldn't open a room. Check your internet connection and try again."));
-                        setBusy(false);
-                    }
-                }}
+                onClick={() =>
+                    // the first time: the profile page, then the room
+                    ensureProfile(async () => {
+                        setBusy(true);
+                        setError(null);
+                        try {
+                            await hostOnlineGame();
+                        } catch (e) {
+                            console.error(e);
+                            setError(t("Couldn't open a room. Check your internet connection and try again."));
+                            setBusy(false);
+                        }
+                    })
+                }
             >
                 {busy ? t("Opening a room…") : t("Host a game")}
             </button>
@@ -76,7 +81,7 @@ export function HostOnlineButton(props: { disabled?: boolean }) {
 
 // autoJoin: came from an invite link, so go straight in
 export function showJoinScreen(code?: string, autoJoin: boolean = false) {
-    pushToMainContentStream(<JoinOnline initialCode={code} autoJoin={autoJoin} />, Screens.Ingame);
+    ensureProfile(() => pushToMainContentStream(<JoinOnline initialCode={code} autoJoin={autoJoin} />, Screens.Ingame));
 }
 
 // A `?join=CODE` link: open the join screen with the code filled in.
@@ -129,7 +134,7 @@ function ShareLinkButton(props: { code: string }) {
             onClick={async () => {
                 if (canShare) {
                     try {
-                        await (navigator as any).share({ title: "Houseguest Bots", text: "Join my Houseguest Bots season!", url: link });
+                        await (navigator as any).share({ title: "Houseguests", text: "Join my Houseguests season!", url: link });
                         return;
                     } catch (e) {
                         // cancelled, or not allowed: copy it instead
@@ -211,7 +216,12 @@ function LobbyRoom(props: { session: NetSession; status: NetStatus }) {
     const cast = status.cast;
     const mine = status.mySeat;
     const [name, setName] = React.useState(() => (mine ? mine.name : loadName()));
-    const [photo, setPhoto] = React.useState<string | null>(mine && mine.castIndex === null ? mine.imageURL : null);
+    // a face: the one they sat down with, or their profile's (when they're going by its name)
+    const [photo, setPhoto] = React.useState<string | null>(() => {
+        if (mine) return mine.castIndex === null ? mine.imageURL : null;
+        const p = profile$.value;
+        return p && p.imageURL && !p.imageURL.startsWith("blob:") && p.name === loadName() ? p.imageURL : null;
+    });
     const [starting, setStarting] = React.useState(false);
     const [startError, setStartError] = React.useState<string | null>(null);
     const [designing, setDesigning] = React.useState(false);

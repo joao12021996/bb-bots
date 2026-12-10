@@ -103,7 +103,7 @@ export function dailyShareText(r: DailyResult, streak: number = 0): string {
     const outlasted = r.castSize - r.placement;
     const row = "🟪".repeat(outlasted) + (r.won ? "👑" : "🚪") + "⬛".repeat(Math.max(0, r.placement - 1));
     const lines = [
-        `Houseguest Bots Daily #${dailyNumber(r.key)}`,
+        `Houseguests Daily #${dailyNumber(r.key)}`,
         `${MEDAL[r.placement - 1] || "🏠"} ${r.won ? "Won" : `${ordinal(r.placement)} of ${r.castSize}`}${r.juryVotesTotal > 0 ? ` · jury ${r.juryVotesFor}-${r.juryVotesTotal - r.juryVotesFor}` : ""}`,
         row,
         `👑 ${r.hohWins} · 🏅 ${r.vetoWins}${streak > 1 ? ` · 🔥 ${streak} days` : ""}`,
