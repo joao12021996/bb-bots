@@ -327,6 +327,7 @@ export function CompPlay(props: CompPlayProps) {
                 <p className="bbb-sudden-death">
                     ⚡ <b>Sudden death, round {sd.round}</b>: one round, and the best score in it wins. Still level, and you go again
                     (after {sd.rounds} {sd.rounds === 1 ? "round" : "rounds"}, the tiebreaker decides it).
+                    {sd.secret && " 🕶️ You're tied for first, and who you're up against stays a secret."}
                 </p>
             )}
         </div>
@@ -337,7 +338,7 @@ export function CompPlay(props: CompPlayProps) {
             <Panel>
                 {header}
                 <Grid>
-                    {props.participants.map((hg) => (
+                    {(sd && sd.secret ? [props.player] : props.participants).map((hg) => (
                         <Face key={hg.id} hg={hg} selected={hg.id === props.player.id} small />
                     ))}
                 </Grid>

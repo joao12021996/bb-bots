@@ -380,7 +380,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
         else switch (prompt.kind) {
             case "waiting":
                 body = session ? (
-                    <WaitingOnPlayers session={session} controller={controller} title={prompt.title} waitingOn={prompt.waitingOn}>
+                    <WaitingOnPlayers session={session} controller={controller} title={prompt.title} waitingOn={prompt.waitingOn} secret={prompt.secret}>
                         {prompt.comp && isStaged(prompt.comp.comp) && (
                             <LiveStandings
                                 comp={prompt.comp.comp}
@@ -515,6 +515,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         title={prompt.title}
                         player={controller.player(prompt.playerId)}
                         tied={prompt.tied}
+                        secret={prompt.secret}
                         spots={prompt.spots}
                         moreToPlay={prompt.moreToPlay}
                         onHide={prompt.onHide}

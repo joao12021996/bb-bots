@@ -79,6 +79,9 @@ export const SUDDEN_DEATH_WORST = -1e9;
 export interface SuddenDeath {
     round: number; // 1, 2, ...
     rounds: number; // as many as the comp itself had: after that, the tiebreaker
+    // a secret Head of Household week: who else is in it stays a secret (the round is played against everyone who
+    // played the comp, as far as the screen shows)
+    secret?: boolean;
 }
 
 // Played in rounds: everyone's score is shown between them. A comp played in one go shows nobody's score

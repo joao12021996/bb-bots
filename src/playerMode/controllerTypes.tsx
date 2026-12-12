@@ -354,6 +354,7 @@ export type Prompt =
           title: string;
           spots: HidingSpot[];
           tied: Houseguest[];
+          secret?: boolean; // a secret Head of Household week: who else is tied stays a secret
           playerId: number;
           moreToPlay: boolean;
           onHide: (spot: number) => void;
@@ -401,6 +402,8 @@ export type Prompt =
           friendly?: boolean; // picking someone does them a favour: no red button
           preselected?: number[]; // picked to start with (they can change it)
           noneCheck?: string; // picking nobody asks this first ("are you sure?"), against misclicks
+          // online: the others aren't shown who's deciding (a secret Head of Household's decisions, the secret Veto draw)
+          secretActor?: boolean;
           resolve: (ids: number[]) => void;
       }
     | { kind: "ownMoves"; actorId: number; moves: Move[]; onDone: (ids: string[]) => void }
@@ -408,7 +411,8 @@ export type Prompt =
     | { kind: "juryReveal"; votes: { jurorId: number; finalistId: number }[]; onDone: () => void }
     | { kind: "gameOver"; content: JSX.Element }
     // online: players are deciding on their own screens at the same time (see gather)
-    | { kind: "waiting"; title: string; waitingOn: number[]; comp?: LiveComp }
+    // secret: who's still deciding stays a secret (a tie for a secret Head of Household)
+    | { kind: "waiting"; title: string; waitingOn: number[]; comp?: LiveComp; secret?: boolean }
     // online: a player who's done with their social time, while the others finish theirs (see together)
     | { kind: "socialDone"; actorId: number; blockName: string }
     // real time: a break before what's next, until `until` or until every player votes to move on. The host's

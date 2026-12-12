@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 import { act } from "react-dom/test-utils";
 import "../../model";
-import { newPlayerSave, PlayerModeController, Prompt } from "../playerModeController";
+import { newPlayerSave, PlayerModeController, Prompt, Step } from "../playerModeController";
 import { newGame } from "../testing";
 import { CompDefinition, SUDDEN_DEATH_WORST } from "./compTypes";
 import { NextRoundButton, ROUND_WAIT_MS, StageContext, StageInfo } from "./compUi";
@@ -98,6 +98,85 @@ describe("sudden death", () => {
         const comp = { ...roundComp(() => 5), progress: undefined };
         c.settleTie("HoH", comp, [1, 2], 99, results, () => undefined);
         expect(["hideResults", "hideTiebreak"]).toContain(current()!.kind);
+    });
+});
+
+describe("a tie for a secret Head of Household", () => {
+    // HG0 (the player) and HG1 tie for first, out of five who played
+    const field = [0, 1, 2, 3, 4].map((id) => ({ id, score: id < 2 ? 3 : 1, picks: [1, 1, id < 2 ? 1 : 0] }));
+    function secretSetup() {
+        const s = setup([0]);
+        s.c.state.week.secretHoh = true;
+        s.c.state.step = Step.Hoh;
+        return s;
+    }
+    const play = (current: () => Prompt | null) => {
+        let p = current()!;
+        if (p.kind === "handoff") {
+            p.next();
+            p = current()!;
+        }
+        return p;
+    };
+
+    it("sudden death doesn't show who you're up against, during the round or after it", () => {
+        const { c, controller, current } = secretSetup();
+        const other = controller.player(1).name;
+        let winner: number | undefined;
+        c.settleTie("Head of Household Competition", roundComp(() => 5), [0, 1], 99, field, (id: number) => (winner = id));
+        const p = play(current);
+        expect(p.kind).toBe("compPlay");
+        const round = p as Extract<Prompt, { kind: "compPlay" }>;
+        expect(round.suddenDeath).toEqual({ round: 1, rounds: 3, secret: true });
+        // the round's line-up is everyone who played the comp, not just the two tied
+        expect(round.participants.map((h) => h.id)).toEqual([0, 1, 2, 3, 4]);
+        expect(round.opponents).toEqual([]);
+        round.onScore(5); // level again
+        const board = current() as Extract<Prompt, { kind: "knockout" }>;
+        expect(board.kind).toBe("knockout");
+        expect(board.remaining).toEqual([]);
+        expect(board.out).toEqual([]);
+        expect(board.winnerId).toBeUndefined();
+        expect(board.lines.join(" ")).not.toContain(other);
+        expect(Object.keys(board.captions || {})).toEqual([]);
+        board.onDone();
+        // round 2: HG1 gets ahead, and the board still says nothing
+        const second = play(current) as Extract<Prompt, { kind: "compPlay" }>;
+        expect(second.suddenDeath).toEqual({ round: 2, rounds: 3, secret: true });
+        second.onScore(SUDDEN_DEATH_WORST);
+        const after = current() as Extract<Prompt, { kind: "knockout" }>;
+        expect(after.remaining).toEqual([]);
+        expect(after.winnerId).toBeUndefined();
+        expect(after.lines.join(" ")).not.toContain(other);
+        after.onDone();
+        expect(winner).toBe(1);
+    });
+
+    it("Hide the Veto doesn't name who else is tied", () => {
+        const { c, current } = secretSetup();
+        c.settleTie("Head of Household Competition", { ...roundComp(() => 5), progress: undefined }, [0, 1], 99, field, () => undefined);
+        const p = play(current) as Extract<Prompt, { kind: "hideTiebreak" }>;
+        expect(p.kind).toBe("hideTiebreak");
+        expect(p.secret).toBe(true);
+    });
+
+    it("online, the waiting screen doesn't say who's still playing", () => {
+        const { c, current } = setup([0, 1]);
+        c.state.week.secretHoh = true;
+        c.state.step = Step.Hoh;
+        c.net = { wrapPrompt: (p: Prompt) => p, dropPersonal: () => undefined };
+        c.settleTie("Head of Household Competition", roundComp(() => 5), [0, 1], 99, field, () => undefined);
+        const waiting = current() as Extract<Prompt, { kind: "waiting" }>;
+        expect(waiting.kind).toBe("waiting");
+        expect(waiting.secret).toBe(true);
+        expect(waiting.waitingOn).toEqual([]);
+        // the same tie in an ordinary week names them
+        const open = setup([0, 1]);
+        open.c.net = { wrapPrompt: (p: Prompt) => p, dropPersonal: () => undefined };
+        open.c.settleTie("Head of Household Competition", roundComp(() => 5), [0, 1], 99, field, () => undefined);
+        const named = open.current() as Extract<Prompt, { kind: "waiting" }>;
+        expect(named.secret).toBeUndefined();
+        expect(named.waitingOn).toEqual([0, 1]);
     });
 });
 

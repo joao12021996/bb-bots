@@ -587,6 +587,7 @@ export class PlayerModeController extends ControllerHouse {
                 options,
                 count: hohCount,
                 confirmLabel: "Nominate",
+                secretActor: secret,
                 promisedIds: s.week.room ? s.week.room.promised : undefined,
                 resolve: (ids) => {
                     const allies = this.allyIds(hoh.id);
@@ -986,11 +987,24 @@ export class PlayerModeController extends ControllerHouse {
     // time. A name that's already playing (or the HoH's own) is houseguest's choice: that houseguest picks someone
     // who isn't. Bots pick friends and allies who win comps; players choose on their own screen. The box is shuffled
     // from the season's seed and players' picks are saved, so a reload draws the same names.
+    // A secret Head of Household week: the draw is done in secret, since the HoH pulling names out of the box (and
+    // playing) would give them away. Nobody sees who drew whom or who picked whom: only who's playing, in an order
+    // that says nothing (the nominees, then everyone else by name), and online, a houseguest's choice doesn't say
+    // who's choosing.
     protected vetoDraw(hoh: Houseguest, noms: Houseguest[], done: (ids: number[]) => void): void {
         const s = this.state;
         const gs = s.gameState;
+        const secret = this.secretWeek();
         const base = pickVetoPlayers(gs, [hoh], noms);
-        if (base.everyoneWillPlay) return done(base.povPlayers.map((p) => p.id));
+        // in secret: the nominees first, then everyone else by name (never the HoH first)
+        const neutral = (ids: number[]) => [
+            ...noms.map((n) => n.id).filter((id) => ids.includes(id)),
+            ...ids.filter((id) => !noms.some((n) => n.id === id)).sort((a, b) => this.player(a).name.localeCompare(this.player(b).name) || a - b),
+        ];
+        if (base.everyoneWillPlay) {
+            const ids = base.povPlayers.map((p) => p.id);
+            return done(secret ? neutral(ids) : ids);
+        }
         const max = base.hohPlaysVeto ? 6 : 5;
         const seed = hashcode(`${s.seed}:${gs.phase}:vetoDraw`);
         const alive = nonEvictedHouseguests(gs).map((hg) => hg.id);
@@ -1005,7 +1019,15 @@ export class PlayerModeController extends ControllerHouse {
             const c: { [id: number]: string } = {};
             selected.forEach((id) => {
                 const pick = picks.find((p) => p.pickedId === id);
-                c[id] = id === hoh.id ? "👑 HoH" : noms.some((n) => n.id === id) ? "🎯 nominee" : pick ? `👉 ${name(pick.chooserId)}'s pick` : "🎲 drawn";
+                c[id] = noms.some((n) => n.id === id)
+                    ? "🎯 nominee"
+                    : secret
+                    ? "🏅 playing"
+                    : id === hoh.id
+                    ? "👑 HoH"
+                    : pick
+                    ? `👉 ${name(pick.chooserId)}'s pick`
+                    : "🎲 drawn";
             });
             return c;
         };
@@ -1013,24 +1035,26 @@ export class PlayerModeController extends ControllerHouse {
             list.map((e) => (e.chooserId === undefined ? e.drawnId : e.pickedId)).filter((id): id is number => id !== undefined);
         // shows what's happened since it was last shown, once (like the knockout boards)
         const board = (next: () => void, key: string, last: boolean) => {
-            if (this.locked(key) !== undefined) {
+            // in secret, only the end: who's playing
+            if (this.locked(key) !== undefined || (secret && !last)) {
                 events = [];
                 return next();
             }
             const shown = events;
             events = [];
-            const lines = shown.map((e) => drawLine(e, hoh.id, name));
-            if (last) lines.push(`🏅 Playing for the Veto: ${selected.map(name).join(", ")}.`);
+            const playing = secret ? neutral(selected) : selected;
+            const lines = secret ? [`🕶️ The names were drawn in secret, like everything else about the ${HOH} this week.`] : shown.map((e) => drawLine(e, hoh.id, name));
+            if (last) lines.push(`🏅 Playing for the Veto: ${playing.map(name).join(", ")}.`);
             this.show({
                 kind: "knockout",
                 title: "Power of Veto Competition",
                 emoji: "🎲",
                 name: "Veto Draw",
                 lines,
-                remaining: selected.map((id) => this.player(id)),
+                remaining: playing.map((id) => this.player(id)),
                 out: [],
                 captions: captions(),
-                draw: { hohId: hoh.id, events: shown, newIds: newIds(shown) },
+                draw: secret ? undefined : { hohId: hoh.id, events: shown, newIds: newIds(shown) },
                 onDone: () => {
                     this.lock(key, true);
                     next();
@@ -1040,8 +1064,9 @@ export class PlayerModeController extends ControllerHouse {
         const finish = () => {
             // being picked to play is a favour
             this.mutate((g) => picks.forEach((p) => shiftRelationship(g, p.pickedId, p.chooserId, 0.04)));
-            this.feedPush(`🎲 Playing for the Veto: ${selected.map(name).join(", ")}.`);
-            board(() => done([...selected]), `vetoDraw:${seed}:end`, true);
+            const playing = secret ? neutral(selected) : [...selected];
+            this.feedPush(`🎲 Playing for the Veto: ${playing.map(name).join(", ")}.`);
+            board(() => done(playing), `vetoDraw:${seed}:end`, true);
         };
         const pull = (): void => {
             if (selected.length >= max || box.length === 0) return finish();
@@ -1085,6 +1110,7 @@ export class PlayerModeController extends ControllerHouse {
                                     count: 1,
                                     confirmLabel: "They play",
                                     friendly: true,
+                                    secretActor: secret,
                                     notes: Object.fromEntries(options.map((id) => [id, compRecord(gs, this.compHistory, id)])),
                                     resolve: (ids) => answer(ids[0]),
                                 })
@@ -1300,6 +1326,7 @@ export class PlayerModeController extends ControllerHouse {
                     count: 1,
                     confirmLabel: "Nominate",
                     promisedIds: s.week.room && !forced ? s.week.room.promised : undefined,
+                    secretActor: this.secretWeek(),
                     resolve: (ids) =>
                         renominate(choice, ids[0], options, (id) => {
                             if (!forced && this.allyIds(hoh.id).includes(id)) this.backstab(hoh.id, id, s.week.secretHoh ? 0.3 : 1);
@@ -1659,6 +1686,7 @@ export class PlayerModeController extends ControllerHouse {
                         options: tied,
                         count: 1,
                         confirmLabel: "Evict",
+                        secretActor: !usurper && this.secretWeek(),
                         resolve: (ids) => generate(ids[0]),
                     })
                 );

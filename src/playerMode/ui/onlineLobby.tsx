@@ -1015,10 +1015,21 @@ export function WaitingOnPlayers(props: {
     controller: PlayerModeController;
     title: string;
     waitingOn: number[];
+    secret?: boolean; // who's still at it stays a secret (a tie for a secret Head of Household)
     children?: React.ReactNode; // shown below, e.g. a comp's standings so far
 }) {
     useStatus(props.session); // re-render when people come and go
     const me = props.session.localPlayerId;
+    if (props.secret)
+        return (
+            <Panel>
+                <div className="bbb-handoff">
+                    <div className="bbb-handoff-icon bbb-waiting-pulse">🕶️</div>
+                    <Title>{props.title}</Title>
+                    <Subtle>A tie is being settled, in secret. Who's in it stays a secret too…</Subtle>
+                </div>
+            </Panel>
+        );
     return (
         <Panel>
             <div className="bbb-handoff">
@@ -1049,6 +1060,16 @@ export function WaitingFor(props: { session: NetSession; controller: PlayerModeC
     useStatus(props.session); // re-render when people come and go
     const actor = actorOf(props.prompt);
     if (actor === null) return null;
+    if (props.prompt.kind === "choose" && props.prompt.secretActor)
+        return (
+            <Panel>
+                <div className="bbb-handoff">
+                    <div className="bbb-handoff-icon bbb-waiting-pulse">🕶️</div>
+                    <Title>{props.prompt.title}</Title>
+                    <Subtle>Someone is deciding, in secret…</Subtle>
+                </div>
+            </Panel>
+        );
     const hg = getById(props.controller.gameState, actor);
     const away = !props.session.isConnected(actor);
     return (

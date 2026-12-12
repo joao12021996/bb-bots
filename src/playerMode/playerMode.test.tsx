@@ -3933,6 +3933,63 @@ describe("secret powers", () => {
         expect((controller as any).sealed()).toBe(false);
     });
 
+    it("a secret HoH week: the Veto draw is done in secret (no HoH drawing names, never the HoH first)", () => {
+        let choices = 0;
+        for (let seed = 0; seed < 12; seed++) {
+            const { controller, prompt } = withPowers([]);
+            const c = controller as any;
+            controller.state.seed = 700 + seed;
+            controller.state.week.secretHoh = true;
+            controller.state.week.hohId = 3;
+            controller.state.week.nomineeIds = [0, 2]; // the player's on the block: their name may come out of the box
+            const hohName = controller.player(3).name;
+            let drawn: number[] | null = null;
+            c.vetoDraw(controller.player(3), [controller.player(0), controller.player(2)], (ids: number[]) => (drawn = ids));
+            const boards: Extract<Prompt, { kind: "knockout" }>[] = [];
+            for (let guard = 0; guard < 20 && drawn === null; guard++) {
+                const p = prompt();
+                if (p.kind === "handoff") p.next();
+                else if (p.kind === "knockout") {
+                    boards.push(p);
+                    p.onDone();
+                } else if (p.kind === "choose") {
+                    choices++;
+                    expect(p.secretActor).toBe(true); // online, nobody's shown who's choosing
+                    p.resolve([p.options[0].id]);
+                } else throw new Error(`unexpected ${p.kind}`);
+            }
+            expect(drawn).not.toBeNull();
+            // one board, at the end: who's playing, the nominees first, then by name
+            expect(boards.length).toBe(1);
+            const board = boards[0];
+            expect(board.draw).toBeUndefined();
+            expect(board.lines.join(" ")).not.toMatch(/pulled out|picked/);
+            expect(board.lines.join(" ")).not.toContain(hohName + " pulled");
+            expect(Object.values(board.captions || {})).not.toContain("👑 HoH");
+            expect(board.captions![3]).toBe("🏅 playing");
+            const ids = board.remaining.map((h) => h.id);
+            expect(ids.slice(0, 2)).toEqual([0, 2]);
+            const rest = ids.slice(2).map((id) => controller.player(id).name);
+            expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
+            expect(drawn).toEqual(ids);
+        }
+        expect(choices).toBeGreaterThan(0);
+    });
+
+    it("a secret HoH week: online, nobody's shown that the HoH is the one deciding the nominations", () => {
+        const { controller, prompt } = withPowers([]);
+        controller.state.week.secretHoh = true;
+        controller.state.week.hohId = 0;
+        (controller as any).nominations();
+        const p = prompt() as Extract<Prompt, { kind: "choose" }>;
+        expect(p.kind).toBe("choose");
+        expect(p.title).toBe("Nomination Ceremony");
+        expect(p.secretActor).toBe(true);
+        controller.state.week.secretHoh = false;
+        (controller as any).nominations();
+        expect((prompt() as Extract<Prompt, { kind: "choose" }>).secretActor).toBeFalsy();
+    });
+
     it("a secret-HoH season never names the HoH at the ceremonies that week, and the audience names a nominee", () => {
         let secretWeeks = 0;
         let audienceWeeks = 0;

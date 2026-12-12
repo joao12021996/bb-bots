@@ -563,6 +563,7 @@ export abstract class ControllerCore {
     // Each answer is saved as it comes in (as `${key}:${id}`), so after a reload only those who haven't answered
     // are asked. `done` gets everyone's answers once they're all in, whatever order they came in.
     // `bot` answers for a player a bot takes over from in the middle of it (online: their device went away).
+    // `secret`: the shared screen doesn't say who's still at it (a tie for a secret Head of Household).
     protected gather<T>(
         key: string,
         players: Houseguest[],
@@ -571,7 +572,8 @@ export abstract class ControllerCore {
         ask: (player: Houseguest, moreToPlay: boolean, answer: (value: T) => void) => Prompt,
         done: (answers: { [playerId: number]: T }) => void,
         bot: (player: Houseguest) => T,
-        waitingComp?: LiveComp
+        waitingComp?: LiveComp,
+        secret?: boolean
     ) {
         const keyOf = (id: number) => `${key}:${id}`;
         const finish = () => {
@@ -598,7 +600,12 @@ export abstract class ControllerCore {
             return turn(0);
         }
         const left = pending.map((p) => p.id);
-        const showWaiting = () => this.show({ kind: "waiting", title: waitingTitle, waitingOn: [...left], comp: waitingComp });
+        const showWaiting = () =>
+            this.show(
+                secret
+                    ? { kind: "waiting", title: waitingTitle, waitingOn: [], secret: true }
+                    : { kind: "waiting", title: waitingTitle, waitingOn: [...left], comp: waitingComp }
+            );
         const answerFor = (player: Houseguest) => (value: T) => {
             const at = left.indexOf(player.id);
             if (at < 0) return; // answered already
@@ -887,6 +894,7 @@ export abstract class ControllerCore {
                 options: pool,
                 count: 1,
                 confirmLabel: "Nominate",
+                secretActor: this.secretWeek(),
                 resolve: (ids) => cb(ids[0]),
             })
         );
@@ -1048,6 +1056,12 @@ export abstract class ControllerCore {
 
     protected sealed(): boolean {
         return !!this.state.week.secretHoh && this.state.step === Step.Hoh && !this.watching;
+    }
+
+    // A secret Head of Household week, for anyone playing (watching bots, it's all shown): the HoH's own decisions
+    // don't say who's deciding, and the Veto draw is done in secret.
+    protected secretWeek(): boolean {
+        return !!this.state.week.secretHoh && !this.watching;
     }
 
     // Who a newly evicted juror blames for being on the block (nobody, if they can't know).

@@ -154,6 +154,7 @@ export function HideTiebreakPlay(props: {
     title: string;
     player: Houseguest;
     tied: Houseguest[];
+    secret?: boolean; // a secret Head of Household week: who else is tied stays a secret
     spots: HidingSpot[];
     moreToPlay: boolean;
     onHide: (spot: number) => void;
@@ -169,8 +170,9 @@ export function HideTiebreakPlay(props: {
         <Panel>
             {header(props.title)}
             <p className="bbb-rules">
-                It's a tie between {props.tied.map((hg) => hg.name).join(", ")}! Each of you hides one veto card somewhere in the house, then the house gets
-                searched. The first card found loses: whoever's card is found last wins. 🔍🔍🔍 is the first place anyone looks; 🔍 is somewhere nobody
+                {props.secret
+                    ? "You're tied for first, and who else is tied stays a secret! Each of you hides one veto card somewhere in the house, then the house gets searched."
+                    : `It's a tie between ${props.tied.map((hg) => hg.name).join(", ")}! Each of you hides one veto card somewhere in the house, then the house gets searched.`} The first card found loses: whoever's card is found last wins. 🔍🔍🔍 is the first place anyone looks; 🔍 is somewhere nobody
                 thinks of. But the search is chaos.
             </p>
             {props.moreToPlay && <Subtle>Keep your spot a secret.</Subtle>}
