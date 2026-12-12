@@ -385,7 +385,7 @@ export function BotTalkPanel(props: {
                         🤝 Offer a final two for it
                     </button>
                 )}
-                {throwRole && !(throwRole === "veto" && nomineeIds.includes(botId)) && (
+                {throwRole && !(throwRole === "veto" && nomineeIds.includes(botId)) && controller.canAskToThrow(me.id, botId, throwRole) && (
                     <button
                         type="button"
                         className={chip("success")}

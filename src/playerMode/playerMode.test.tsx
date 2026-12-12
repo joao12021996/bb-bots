@@ -1388,6 +1388,71 @@ describe("bots asking players for things", () => {
     });
 });
 
+describe("throwing a comp someone can't play", () => {
+    const at = (step: Step) => {
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(10), BigBrotherVanilla), [0]));
+        controller.state.step = step;
+        return controller;
+    };
+    const asksFrom5 = (canPlay: (id: number) => boolean) => {
+        let asked = 0;
+        for (let seed = 0; seed < 200; seed++) {
+            const gs = new MutableGameState(prepareNextWeek(newGame(10), BigBrotherVanilla));
+            getById(gs, 5).relationships[0] = 0.8;
+            getById(gs, 0).relationships[5] = 0.8;
+            getById(gs, 6).hitList = [{ id: 5 } as any]; // 5 is in danger: they need the HoH
+            rng().seed(seed);
+            asked += botDealApproaches(gs, emptyLedger(), 0, [0], [], false, undefined, "hoh", canPlay).filter((a) => a.kind === "throwAsk" && a.fromId === 5).length;
+        }
+        return asked;
+    };
+
+    it("last week's HoH can't play the HoH comp: nobody asks them to throw it, and they can't ask anyone", () => {
+        expect(asksFrom5(() => true)).toBeGreaterThan(10);
+        expect(asksFrom5((id) => id !== 0)).toBe(0); // you were HoH
+        expect(asksFrom5((id) => id !== 5)).toBe(0); // they were HoH
+
+        const c = at(Step.SocialMorning);
+        (c.state.gameState as any).previousHOH = [{ id: 0 }];
+        expect(c.canPlayComp(0, "hoh")).toBe(false);
+        expect(c.canPlayComp(5, "hoh")).toBe(true);
+        expect(c.canAskToThrow(0, 5, "hoh")).toBe(false);
+        expect(c.canAskToThrow(5, 0, "hoh")).toBe(false);
+        const out = (c as any).dealAction(new MutableGameState(c.state.gameState), 0, { kind: "throwAsk", botId: 5 });
+        expect(out.good).toBe(false);
+        expect(c.state.week.throws || []).toEqual([]);
+        // an ask from before (an older save) isn't shown
+        c.state.approaches[0] = [{ kind: "throwAsk", fromId: 5, role: "hoh" }];
+        expect(c.approachesFor(0)).toEqual([]);
+        (c.state.gameState as any).previousHOH = [{ id: 5 }];
+        expect(c.approachesFor(0)).toEqual([]);
+        expect(c.canAskToThrow(0, 5, "hoh")).toBe(false);
+        (c.state.gameState as any).previousHOH = [{ id: 3 }];
+        expect(c.approachesFor(0)).toHaveLength(1);
+        expect(c.canAskToThrow(0, 5, "hoh")).toBe(true);
+    });
+
+    it("the HoH sits out the Veto when the HoH doesn't play it, unless that would give away a secret HoH", () => {
+        const c = at(Step.SocialAfternoon);
+        c.state.week.hohId = 0;
+        c.state.week.nomineeIds = [5, 6];
+        (c.state.gameState as any).hohPlaysVeto = false;
+        expect(c.canPlayComp(0, "veto")).toBe(false);
+        expect(c.canAskToThrow(0, 3, "veto")).toBe(false);
+        c.state.approaches[0] = [{ kind: "throwAsk", fromId: 5, role: "veto" }];
+        expect(c.approachesFor(0)).toEqual([]);
+        (c.state.gameState as any).hohPlaysVeto = true;
+        expect(c.canPlayComp(0, "veto")).toBe(true);
+        expect(c.approachesFor(0)).toHaveLength(1);
+        // a secret HoH can be asked like anyone else
+        (c.state.gameState as any).hohPlaysVeto = false;
+        c.state.week.hohId = 3;
+        c.state.week.secretHoh = true;
+        expect(c.canPlayComp(3, "veto")).toBe(false);
+        expect(c.canAskToThrow(0, 3, "veto")).toBe(true);
+    });
+});
+
 describe("asking someone to throw a comp", () => {
     it("a favour: friends and allies say yes more (an ally most of all for the veto when you're on the block), and you owe them one", () => {
         const yeses = (rel: number, ally: boolean, onBlock: boolean) => {

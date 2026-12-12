@@ -398,7 +398,9 @@ export function botDealApproaches(
     campaign: boolean,
     hohId?: number,
     // a comp coming up a bot could ask the player to throw: the HoH comp (anyone), or the veto (nominees ask)
-    throwRole?: "hoh" | "veto" | null
+    throwRole?: "hoh" | "veto" | null,
+    // who can play that comp (last week's HoH can't play the HoH comp): nobody asks, or is asked, to throw one they can't
+    canPlay: (id: number) => boolean = () => true
 ): DealApproach[] {
     const out: DealApproach[] = [];
     let asks = 0;
@@ -423,7 +425,7 @@ export function botDealApproaches(
                 }
             }
             // "throw it for me": a friend who needs the win (the veto: a nominee; the HoH: someone in danger)
-            if (throwRole && throwAsks < 1 && rel > 0.3) {
+            if (throwRole && throwAsks < 1 && rel > 0.3 && canPlay(humanId) && canPlay(bot.id)) {
                 const needs =
                     throwRole === "veto"
                         ? nomineeIds.includes(bot.id) && !nomineeIds.includes(humanId)

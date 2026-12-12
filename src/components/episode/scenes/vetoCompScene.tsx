@@ -24,6 +24,11 @@ interface VetoCompSceneOptions {
     forcedWinner?: Houseguest; // player mode: winner decided by a played competition
 }
 
+// Whether the Head(s) of Household play the Veto: when the season says so, always at five or fewer, and with two HoHs.
+export function hohPlaysVetoIn(gameState: GameState, houseSize: number, hohCount: number): boolean {
+    return gameState.hohPlaysVeto || houseSize <= 5 || hohCount > 1;
+}
+
 export function pickVetoPlayers(
     gameState: GameState,
     HoHs: Houseguest[],
@@ -31,7 +36,7 @@ export function pickVetoPlayers(
     splitIndex?: number
 ): { povPlayers: Houseguest[]; everyoneWillPlay: boolean; hohPlaysVeto: boolean } {
     const nonEvictedHgs = nonEvictedHousguestsSplit(splitIndex, gameState);
-    const hohPlaysVeto = gameState.hohPlaysVeto || nonEvictedHgs.length <= 5 || HoHs.length > 1;
+    const hohPlaysVeto = hohPlaysVetoIn(gameState, nonEvictedHgs.length, HoHs.length);
     const maxVetoPlayers = hohPlaysVeto ? 6 : 5;
     const choices = exclude(nonEvictedHgs, HoHs);
     const povPlayers: any[] = [];

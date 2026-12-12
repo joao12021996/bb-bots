@@ -412,7 +412,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 s.week.nomineeIds || [],
                 s.step === Step.SocialCampaign,
                 s.week.hohId,
-                this.throwRole()
+                this.throwRole(),
+                (id) => this.canPlayComp(id, this.throwRole() || "hoh")
             );
             const pleas = [...this.vetoPleas(actor.id), ...this.powerAsks(actor.id)];
             s.approaches[actor.id] = [...(s.approaches[actor.id] || []), ...pleas, ...fresh, ...deals];
@@ -1167,6 +1168,11 @@ export abstract class ControllerSocial extends ControllerComps {
             case "throwAsk": {
                 const role = this.throwRole();
                 if (!role) return { text: "There's no comp coming up to throw.", good: false };
+                const compName = role === "hoh" ? `the ${HOH} comp` : `the ${VETO}`;
+                if (!this.canPlayComp(actorId, role))
+                    return { text: `You can't play in ${compName}, so there's nothing for anyone to throw for you.`, good: false };
+                if (!this.canAskToThrow(actorId, action.botId, role))
+                    return { text: `${getById(gs, action.botId).name} can't play in ${compName}.`, good: false };
                 const throws = (this.state.week.throws = this.state.week.throws || []);
                 if (throws.some((t) => t.botId === action.botId && t.role === role))
                     return { text: `${getById(gs, action.botId).name} already said they'd throw it.`, good: true };

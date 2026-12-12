@@ -5,6 +5,7 @@ import { EpisodeType, GameState, getById, Houseguest, MutableGameState, nonEvict
 import { hashcode, rng } from "../utils";
 import { BigBrotherVanilla } from "../components/episode/bigBrotherEpisode";
 import { Scene } from "../components/episode/scenes/scene";
+import { hohPlaysVetoIn } from "../components/episode/scenes/vetoCompScene";
 import { NextEpisodeButton } from "../components/nextEpisodeButton/nextEpisodeButton";
 import { evictHouseguest, refreshHgStats } from "../components/episode/utilities/evictHouseguest";
 import { Difficulty, SeasonRules, withDefaults } from "./rules";
@@ -269,8 +270,31 @@ export abstract class ControllerCore {
     public approachesFor(id: number): Approach[] {
         const alive = (hid: number) => getById(this.gameState, hid) && !getById(this.gameState, hid).isEvicted;
         return (this.state.approaches[id] || []).filter(
-            (a) => alive(a.fromId) && (a.kind !== "pitch" || alive(a.targetId)) && (a.kind !== "sides" || alive(a.otherId))
+            (a) =>
+                alive(a.fromId) &&
+                (a.kind !== "pitch" || alive(a.targetId)) &&
+                (a.kind !== "sides" || alive(a.otherId)) &&
+                // nobody throws a comp they can't play, or for someone who can't play it
+                (a.kind !== "throwAsk" || (this.canPlayComp(id, a.role) && this.canPlayComp(a.fromId, a.role)))
         );
+    }
+
+    // Whether a houseguest can play the comp coming up (see throwRole): last week's HoH sits out the HoH comp, and the
+    // HoH sits out the Veto unless the season has the HoH play it. Anyone else might be drawn for the Veto.
+    public canPlayComp(id: number, role: "hoh" | "veto"): boolean {
+        const gs = this.gameState;
+        const hg = getById(gs, id);
+        if (!hg || hg.isEvicted) return false;
+        if (role === "hoh") return !(gs.previousHOH || []).some((h) => h.id === id);
+        return id !== this.state.week.hohId || hohPlaysVetoIn(gs, nonEvictedHouseguests(gs).length, 1);
+    }
+
+    // Whether a player can ask a houseguest to throw the comp coming up for them: both have to be able to play it.
+    // In a secret HoH week, the HoH sitting out the Veto would give them away, so anyone can ask them like anyone else.
+    public canAskToThrow(actorId: number, botId: number, role: "hoh" | "veto"): boolean {
+        if (!this.canPlayComp(actorId, role)) return false;
+        if (role === "veto" && this.secretWeek() && botId === this.state.week.hohId) return !this.player(botId).isEvicted;
+        return this.canPlayComp(botId, role);
     }
 
     public newsFor(id: number): string[] {
