@@ -1,10 +1,14 @@
-// The season runs from Day 1 to Day 90, however many houseguests there are. Each week (one eviction, or
-// the finale) takes an equal share of the 90 days, and finale night is always Day 90.
+// The season's calendar. The first eviction is on Day 10 and each one after it is 7 days after the last, finale
+// night included. A Double (or Triple) Eviction is a whole week played on the night of the eviction before it: its
+// Head of Household, nominations, veto and vote all happen that same day, and the week after it starts the next
+// morning as usual, with its eviction 7 days on.
 
-export const SEASON_DAYS = 90;
+export const FIRST_EVICTION_DAY = 10;
+export const DAYS_BETWEEN_EVICTIONS = 7;
 
 interface Cast {
     houseguests: { length: number } | { returns?: number }[];
+    sameNightWeeks?: number[]; // weeks played on the night of the eviction before them (a Double Eviction)
 }
 
 // Weeks in the season: one per eviction down to the final 3, plus the finale. Someone coming back (a Battle Back)
@@ -15,16 +19,40 @@ export function totalWeeks(gs: Cast): number {
     return Math.max(1, hgs.length - 2 + back);
 }
 
+// A week played the same night as the eviction before it (never the first week).
+export function sameNight(gs: Cast, week: number): boolean {
+    return week > 1 && !!gs.sameNightWeeks && gs.sameNightWeeks.includes(week);
+}
+
+function clampWeek(gs: Cast, week: number): number {
+    return Math.max(1, Math.min(week, totalWeeks(gs)));
+}
+
+// The week's eviction night (the finale's, for the last week).
+export function evictionDay(gs: Cast, week: number): number {
+    const w = clampWeek(gs, week);
+    let day = FIRST_EVICTION_DAY;
+    for (let k = 2; k <= w; k++) if (!sameNight(gs, k)) day += DAYS_BETWEEN_EVICTIONS;
+    return day;
+}
+
+// Finale night: the last day of the season.
+export function lastDay(gs: Cast): number {
+    return evictionDay(gs, totalWeeks(gs));
+}
+
 export function weekStartDay(gs: Cast, week: number): number {
-    const w = Math.max(1, Math.min(week, totalWeeks(gs) + 1));
-    return 1 + Math.floor(((w - 1) * SEASON_DAYS) / totalWeeks(gs));
+    if (week <= 1) return 1;
+    if (week > totalWeeks(gs)) return lastDay(gs) + 1;
+    const before = evictionDay(gs, week - 1);
+    return sameNight(gs, week) ? before : before + 1;
 }
 
 // The day something happens: `part` runs from 0 (the week's first day) to 1 (eviction night).
 export function dayOf(gs: Cast, week: number, part: number): number {
-    const w = Math.max(1, Math.min(week, totalWeeks(gs)));
+    const w = clampWeek(gs, week);
     const start = weekStartDay(gs, w);
-    const end = Math.max(start, weekStartDay(gs, w + 1) - 1);
+    const end = evictionDay(gs, w);
     return start + Math.round(Math.max(0, Math.min(1, part)) * (end - start));
 }
 

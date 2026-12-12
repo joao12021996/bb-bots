@@ -20,7 +20,7 @@ import { botFlip, DUEL_PAIRS, duelDeck, Matched, MEMORY_DUEL_ID, recall } from "
 import { WineCellarComp } from "./comps/wineCellar";
 import { botSwaps, STRIKES_OUT, TAINTED_WINE_ID } from "./comps/taintedWine";
 import { seededRand } from "./comps/random";
-import { dayOf, weekStartDay } from "./days";
+import { dayOf, evictionDay, lastDay, weekStartDay } from "./days";
 import { throwChance } from "./comps/throwing";
 import {
     checkVoteClaims,
@@ -1765,14 +1765,19 @@ describe("tiebreaker", () => {
 });
 
 describe("day counter", () => {
-    it("runs from Day 1 to Day 90 whatever the cast size", () => {
+    it("has the first eviction on Day 10 and each one after it 7 days later, finale night included", () => {
         [6, 10, 16].forEach((n) => {
             const gs = newGame(n);
             const weeks = n - 2;
             expect(weekStartDay(gs, 1)).toBe(1);
-            expect(dayOf(gs, weeks, 1)).toBe(90);
-            expect(dayOf(gs, weeks + 3, 1)).toBe(90);
+            expect(dayOf(gs, 1, 1)).toBe(10);
+            expect(weekStartDay(gs, 2)).toBe(11);
+            expect(dayOf(gs, 2, 1)).toBe(17);
+            expect(lastDay(gs)).toBe(10 + 7 * (weeks - 1));
+            expect(dayOf(gs, weeks, 1)).toBe(lastDay(gs));
+            expect(dayOf(gs, weeks + 3, 1)).toBe(lastDay(gs));
             for (let w = 1; w < weeks; w++) {
+                expect(evictionDay(gs, w + 1)).toBe(evictionDay(gs, w) + 7);
                 expect(dayOf(gs, w, 1)).toBe(weekStartDay(gs, w + 1) - 1);
                 expect(dayOf(gs, w, 0.5)).toBeGreaterThanOrEqual(dayOf(gs, w, 0));
                 expect(dayOf(gs, w, 1)).toBeGreaterThanOrEqual(dayOf(gs, w, 0.5));
@@ -1780,13 +1785,28 @@ describe("day counter", () => {
         });
     });
 
-    it("a Battle Back adds a week, so the last eviction before the finale isn't on Day 90", () => {
+    it("plays a Double or Triple Eviction week on the night of the eviction before it, and the next eviction is 7 days on", () => {
+        const gs = newGame(16);
+        gs.sameNightWeeks = [6];
+        expect(dayOf(gs, 5, 1)).toBe(38);
+        [0, 0.5, 1].forEach((part) => expect(dayOf(gs, 6, part)).toBe(38));
+        expect(weekStartDay(gs, 7)).toBe(39);
+        expect(dayOf(gs, 7, 1)).toBe(45);
+        gs.sameNightWeeks = [6, 7]; // a triple: two weeks played the same night
+        [6, 7].forEach((w) => expect(dayOf(gs, w, 1)).toBe(38));
+        expect(dayOf(gs, 8, 1)).toBe(45);
+        expect(lastDay(gs)).toBe(10 + 7 * (14 - 1 - 2));
+        gs.sameNightWeeks = [1]; // the first week is never a same-night week
+        expect(dayOf(gs, 1, 1)).toBe(10);
+    });
+
+    it("a Battle Back adds a week, so the finale is 7 days later", () => {
         const gs = newGame(10);
-        const before = dayOf(gs, 8, 1);
-        expect(before).toBe(90);
+        expect(dayOf(gs, 8, 1)).toBe(59);
         (gs.houseguests[2] as any).returns = 1;
-        expect(dayOf(gs, 8, 1)).toBeLessThan(90);
-        expect(dayOf(gs, 9, 1)).toBe(90);
+        expect(dayOf(gs, 8, 1)).toBe(59);
+        expect(dayOf(gs, 9, 1)).toBe(66);
+        expect(lastDay(gs)).toBe(66);
     });
 
     it("a season saved before that fix gets its Battle Back counted when it loads", () => {
@@ -1804,7 +1824,9 @@ describe("day counter", () => {
         const { controller, scenes } = playSeason(10, [0], "random", "random");
         expect(Array.from(scenes).some((title) => /^Week/.test(title))).toBe(false);
         expect(scenes.has("Day 1")).toBe(true);
-        expect(controller.dayText()).toBe("Day 90");
+        // ten houseguests: 8 weeks, one of them the Double Eviction night, so the finale is 6 weeks after Day 10
+        expect(lastDay(controller.gameState)).toBe(52);
+        expect(controller.dayText()).toBe("Day 52");
     });
 });
 

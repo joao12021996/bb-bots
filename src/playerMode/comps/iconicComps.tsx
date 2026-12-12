@@ -1,7 +1,7 @@
 import React from "react";
 import { GameState, getById, Houseguest } from "../../model";
 import { WeekRecord } from "../history";
-import { DAY_PART, dayLabel, dayOf } from "../days";
+import { DAY_PART, dayLabel, dayOf, lastDay } from "../days";
 import { BigButton, Face, Grid, Subtle, Title } from "../ui/common";
 import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
 import { AnswerReveal, Keypad, Reveal, revealRows, rightSoFar, sumSoFar, useQuizClock } from "./compUi";
@@ -1193,8 +1193,8 @@ function DaysQuiz(props: CompProps) {
                 <AnswerReveal reveal={reveal} last={index + 1 >= questions.length} onNext={next} />
             ) : (
                 <>
-                    <Subtle>Answer with a day of the season, from 1 to 90.</Subtle>
-                    <Keypad value={value} onChange={setValue} onSubmit={submit} maxLength={2} submitLabel="Lock in" />
+                    <Subtle>Answer with a day of the season.</Subtle>
+                    <Keypad value={value} onChange={setValue} onSubmit={submit} maxLength={3} submitLabel="Lock in" />
                 </>
             )}
         </div>
@@ -1206,7 +1206,7 @@ function simulateDaysQuiz(ctx: SimContext, skill: number, noise: Rand): SimResul
     const picks = questions.map((q) => {
         const miss = Math.round(Math.abs(gaussian(noise)) * (0.5 + (1 - skill) * 9));
         const guess = q.answer + (noise() < 0.5 ? -miss : miss);
-        return clamp(guess, 1, 90);
+        return clamp(guess, 1, lastDay(ctx.gameState));
     });
     const misses = picks.map((p, i) => Math.abs(p - questions[i].answer));
     return { score: -misses.reduce((a, b) => a + b, 0), answers: misses.map((m) => m <= DAYS_CLOSE), picks };

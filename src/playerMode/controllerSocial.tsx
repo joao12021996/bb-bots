@@ -230,8 +230,10 @@ export abstract class ControllerSocial extends ControllerComps {
         const finale = remaining === 3;
         // no relationships before the game: bots and players alike start as strangers, and forge them in the house
         s.gameState = prepareNextWeek(s.gameState, finale ? BigBrotherFinale : BigBrotherVanilla, s.castOptions, true);
-        s.weekStartState = s.gameState;
         const fast = !finale && this.doubleEvictionDue();
+        // a Double Eviction week is played tonight, on the day of the eviction before it (see days.ts)
+        if (fast) s.gameState.sameNightWeeks = [...(s.gameState.sameNightWeeks || []), s.gameState.phase];
+        s.weekStartState = s.gameState;
         s.week = { blockbuster: !fast && this.rules.lastChance && !finale && remaining >= BLOCKBUSTER_MIN_PLAYERS, ...(fast ? { fast: true } : {}) };
         if (fast) s.doubleDone = true;
         s.deals = this.deals.filter((d) => d.week >= s.gameState.phase - 1);

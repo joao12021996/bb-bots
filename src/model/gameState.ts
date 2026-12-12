@@ -85,6 +85,7 @@ class _GameState {
     readonly houseguests: Houseguest[] = [];
     public hohPlaysVeto: boolean = true;
     public split: Split[] = [];
+    public sameNightWeeks?: number[]; // player mode: weeks played on the night of the eviction before them (a Double Eviction)
 
     public finalJurySize() {
         return this.jurors;

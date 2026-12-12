@@ -3,6 +3,7 @@ import { PlayerModeController, newPlayerSave, Prompt, Step } from "./playerModeC
 import { doubleEvictionAt } from "./social/twists";
 import { DEFAULT_RULES, withDefaults } from "./rules";
 import { answer, newGame } from "./testing";
+import { DAY_PART, dayOf } from "./days";
 
 // Plays a whole season, noting what came up on the Double Eviction night.
 function play(n: number, humanId: number, rules = DEFAULT_RULES) {
@@ -76,6 +77,14 @@ describe("the Double Eviction", () => {
         expect(fastSteps.has(Step.Eviction) || fastSteps.has(Step.Fallout)).toBe(true);
         // and the night's Head of Household is new: last week's couldn't compete
         expect(fastWeek.hohId).not.toBe(controller.state.history[n - houseAtFast - 1].hohId);
+        // it all happens on the night of the eviction before it, and the next eviction is 7 days after that
+        const gs = controller.gameState;
+        expect(gs.sameNightWeeks).toEqual([fastWeek.week]);
+        const night = dayOf(gs, fastWeek.week - 1, DAY_PART.eviction);
+        expect(dayOf(gs, fastWeek.week, DAY_PART.hoh)).toBe(night);
+        expect(dayOf(gs, fastWeek.week, DAY_PART.eviction)).toBe(night);
+        expect(dayOf(gs, fastWeek.week + 1, DAY_PART.hoh)).toBe(night + 1);
+        expect(dayOf(gs, fastWeek.week + 1, DAY_PART.eviction)).toBe(night + 7);
     });
 
     it("doesn't happen in a small house, or with the rule off", () => {

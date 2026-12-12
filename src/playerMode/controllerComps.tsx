@@ -1220,7 +1220,7 @@ export abstract class ControllerComps extends ControllerCore {
         );
     }
 
-    // The day of the season (1 to 90) for whatever is happening now.
+    // The day of the season for whatever is happening now.
     public dayText(): string | null {
         const s = this.state;
         const week = s.gameState.phase;
