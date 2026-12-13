@@ -7,11 +7,11 @@ import { gaussian, Rand, sample, seededRand } from "./random";
 // ---------------- Number Crunch ----------------
 // Two big numbers and four small ones, and a three-digit target. Add, subtract, multiply and divide your way as
 // close to it as you can: each number once, every answer a whole number above zero, and any answer can be used
-// again. Three targets, 45 seconds each. Hitting it exactly is best, getting close still counts: the lowest total
+// again. Three targets, a minute each. Hitting it exactly is best, getting close still counts: the lowest total
 // distance wins, and the quickest breaks a tie.
 
 export const CRUNCH_ROUNDS = 3;
-export const CRUNCH_SECONDS = 45;
+export const CRUNCH_SECONDS = 60;
 export const CRUNCH_BIG = [25, 50, 75, 100];
 const CRUNCH_BETWEEN = 3.5; // seconds showing the answer between targets
 const CRUNCH_MAX_VALUE = 20000; // the solver doesn't bother with anything bigger on the way
@@ -341,7 +341,7 @@ export const NumberCrunchComp: CompDefinition = {
     name: "Number Crunch",
     emoji: "🔢",
     kind: "skill",
-    rules: `Two big numbers, four small ones and a three-digit target. Tap a number, then + − × or ÷, then another: the two become their answer, which you can use again. Each number once, and every answer must be a whole number above zero. Get as close to the target as you can in ${CRUNCH_SECONDS} seconds, or lock in early; hit it exactly and you're through. ${CRUNCH_ROUNDS} targets. The lowest total distance wins, and the quickest breaks a tie.`,
+    rules: `Two big numbers, four small ones and a three-digit target. Tap a number, then + − × or ÷, then another: the two become their answer, which you can use again. Each number once, and every answer must be a whole number above zero. Get as close to the target as you can in a minute, or lock in early; hit it exactly and you're through. ${CRUNCH_ROUNDS} targets. The lowest total distance wins, and the quickest breaks a tie.`,
     maxSeconds: Math.ceil(CRUNCH_ROUNDS * (CRUNCH_SECONDS + CRUNCH_BETWEEN)) + 10,
     Component: NumberCrunch,
     simulate: simulateNumberCrunch,
