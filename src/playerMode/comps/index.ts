@@ -104,8 +104,10 @@ export interface CompLimits {
 
 const fitsLimits = (c: CompDefinition, limits: CompLimits) => !(limits.noColour && c.needsColour) && !(c.needsHumans && !limits.mostlyHuman);
 
+// Hold the Wall is the season's big endurance HoH, around halfway (see wallWeek), and the first part of the final
+// HoH: never drawn at random.
 export function pickWeeklyComp(gameState: GameState, history: WeekRecord[], used: string[], kinds?: CompKind[], limits: CompLimits = {}): CompDefinition {
-    const fits = WEEKLY_COMPS.filter((c) => (!c.available || c.available(gameState, history)) && fitsLimits(c, limits));
+    const fits = WEEKLY_COMPS.filter((c) => c !== HoldTheWallComp && (!c.available || c.available(gameState, history)) && fitsLimits(c, limits));
     // the house rules can leave some kinds of comp out (if that leaves nothing, anything goes)
     const allowed = kinds ? fits.filter((c) => kinds.includes(c.kind)) : fits;
     const available = allowed.length > 0 ? allowed : fits;
@@ -113,6 +115,13 @@ export function pickWeeklyComp(gameState: GameState, history: WeekRecord[], used
     if (unused.length > 0) return unused[rng().randomInt(0, unused.length - 1)];
     // everything has been played: take the one played longest ago
     return available.reduce((best, c) => (used.lastIndexOf(c.id) < used.lastIndexOf(best.id) ? c : best));
+}
+
+// The week of the season's Hold the Wall HoH: halfway through, give or take a week (from the season's seed), and
+// never the first week or the last two (the final HoH has its own wall).
+export function wallWeek(totalWeeks: number, seed: number): number {
+    const middle = Math.round(totalWeeks / 2) + ((Math.abs(seed) % 3) - 1);
+    return Math.max(2, Math.min(totalWeeks - 2, middle));
 }
 
 // The three-part final HoH: endurance (Hold the Wall), then an unplayed skill comp, then a quiz about the season.

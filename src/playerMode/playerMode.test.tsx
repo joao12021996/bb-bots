@@ -2,7 +2,7 @@ import { loadHalls, recordHall } from "../career/halls";
 import { setRelationship } from "./social/relationships";
 import React from "react";
 import { GameState, getById, inJury, nonEvictedHouseguests, PlayerProfile, MutableGameState } from "../model";
-import { rng } from "../utils";
+import { hashcode, rng } from "../utils";
 import { seedRng } from "./seeding";
 import { PlayerModeController, newPlayerSave, Prompt, Step, PlayerSave, migrateSave } from "./playerModeController";
 import { actorOf } from "./controllerTypes";
@@ -56,7 +56,7 @@ import { deserialize, serialize } from "./save/serialize";
 import { prepareNextWeek } from "../components/episode/episodeFactory";
 import { BigBrotherVanilla } from "../components/episode/bigBrotherEpisode";
 import { Season } from "../model/season";
-import { ALL_COMPS, WEEKLY_COMPS } from "./comps";
+import { ALL_COMPS, pickWeeklyComp, wallWeek, WEEKLY_COMPS } from "./comps";
 import { opponentCorrectAfter } from "./comps/compUi";
 import { rankResults } from "./comps/compRunner";
 import { answer, cast, newGame, Strategy } from "./testing";
@@ -2354,8 +2354,8 @@ describe("deals during endurance", () => {
     function atTheWall(id: number, seed: number) {
         const controller = new PlayerModeController(newPlayerSave(newGame(10), [id]));
         controller.state.seed = seed;
-        // every other weekly comp has been played, so the wall is next
-        controller.state.usedComps = WEEKLY_COMPS.filter((c) => c.id !== HoldTheWallComp.id).map((c) => c.id).concat(KNOCKOUT_ID);
+        // the season's wall week (halfway, normally) is now
+        (controller as any).wallTime = () => !controller.state.usedComps.includes(HoldTheWallComp.id);
         let prompt: Prompt | null = null;
         controller.prompt$.subscribe((p) => (prompt = p));
         controller.start();
@@ -4466,5 +4466,27 @@ describe("the Veto draw", () => {
             (getById(gs, id) as any).comp = 10;
         });
         expect(pick([4, 6, 8, 9])).toBe(before);
+    });
+});
+
+describe("the wall", () => {
+    it("comes halfway through the season, give or take a week, and never at the start or the end", () => {
+        const weeks = new Set<number>();
+        for (let seed = 0; seed < 30; seed++) weeks.add(wallWeek(10, seed));
+        expect(Array.from(weeks).sort()).toEqual([4, 5, 6]);
+        expect(wallWeek(5, 0)).toBeGreaterThanOrEqual(2);
+        expect(wallWeek(5, 2)).toBeLessThanOrEqual(3);
+    });
+
+    it("is the HoH comp that week, and never drawn at random", () => {
+        const gs = newGame(10);
+        for (let i = 0; i < 40; i++) expect(pickWeeklyComp(gs, [], []).id).not.toBe(HoldTheWallComp.id);
+        const { controller } = playSeason(12, [5], "random", "random");
+        const log = controller.state.compLog || [];
+        const walls = log.filter((c) => c.comp === HoldTheWallComp.id && c.title.includes("Head of Household"));
+        expect(walls.length).toBeGreaterThanOrEqual(1);
+        const first = walls[0].week;
+        expect(first).toBeGreaterThanOrEqual(wallWeek(10, hashcode(`${controller.state.seed}:wall`)));
+        expect(first).toBeLessThanOrEqual(8);
     });
 });

@@ -8,7 +8,8 @@ import { HumanRounds } from "./comps/standings";
 import { KNOCKOUT_ID, KNOCKOUT_RULES } from "./comps/knockout";
 import { botPour, botSwaps, claimLine, Pour, STRIKES_OUT, TAINTED_WINE_ID, TAINTED_WINE_RULES } from "./comps/taintedWine";
 import { Sip } from "./comps/wineSip";
-import { CompLimits, pickQuickComp, pickWeeklyComp } from "./comps";
+import { CompLimits, pickQuickComp, pickWeeklyComp, wallWeek } from "./comps";
+import { HoldTheWallComp } from "./comps/holdTheWall";
 import { sample, seededRand } from "./comps/random";
 import { listNames } from "../utils/listStrings";
 import { Bracket, roundLine } from "./comps/bracket";
@@ -17,7 +18,7 @@ import { shiftRelationship } from "./social/socialActions";
 import { botGuess, closestGuesses, makeTiebreaker, TiebreakGuess } from "./comps/tiebreaker";
 import { botHide, hideOutcome, tiebreakHouse, VetoHide } from "./comps/hideTiebreak";
 import { botFlip, duelDeck, DuelTurn, Matched, MEMORY_DUEL_ID, MEMORY_DUEL_RULES } from "./comps/memoryDuel";
-import { dayLabel } from "./days";
+import { dayLabel, totalWeeks } from "./days";
 import { Ledger, pledge } from "./social/promises";
 import { counterName, countOnce } from "../analytics/analytics";
 import { PersonalityInfo } from "./social/personality";
@@ -713,11 +714,25 @@ export abstract class ControllerComps extends ControllerCore {
         );
     }
 
+    // The season's Hold the Wall HoH: from its week (see wallWeek) until it's been played, if the house rules have
+    // endurance comps and the season is long enough to have a middle.
+    protected wallTime(): boolean {
+        const weeks = totalWeeks(this.gameState);
+        return (
+            weeks >= 5 &&
+            this.rules.kinds.includes("endurance") &&
+            !this.state.usedComps.includes(HoldTheWallComp.id) &&
+            this.gameState.phase >= wallWeek(weeks, hashcode(`${this.state.seed}:wall`)) &&
+            this.gameState.phase <= weeks - 2
+        );
+    }
+
     // HoH or Veto: the special comps (Knockout, Tainted Wine, Memory Duel) or a regular one. Picked once and saved.
     protected pickComp(competitors: Houseguest[], hoh: boolean): string {
         return this.compChoice(() => {
             // a Double Eviction night: something quick
             if (this.state.week.fast) return pickQuickComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.compLimits(competitors)).id;
+            if (hoh && this.wallTime()) return HoldTheWallComp.id;
             if (hoh && this.useKnockout(competitors)) return KNOCKOUT_ID;
             if (this.useTaintedWine(competitors)) return TAINTED_WINE_ID;
             if (this.useMemoryDuel(competitors)) return MEMORY_DUEL_ID;
