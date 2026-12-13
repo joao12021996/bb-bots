@@ -740,6 +740,7 @@ export abstract class ControllerHouse extends ControllerSocial {
             talks.push({ round, week: gs.phase, day: this.currentDay(), kind: "rumour", aId: r.aId, bId: r.bId, aboutId: r.aboutId, agreed: r.believed, lines: r.lines, heardBy: [] })
         );
         this.tellAll(passed.news);
+        this.spreadPowerSecrets(rand); // and who holds which secret power
         const players = nonEvictedHouseguests(gs).filter((hg) => s.humanIds.includes(hg.id));
         players.forEach((p) => {
             // you catch some of what's said around the house: more when it's about you (people get careless)

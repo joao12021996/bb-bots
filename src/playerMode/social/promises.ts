@@ -12,7 +12,10 @@ import { shiftRelationship } from "./relationships";
 // veto:   the veto holder, to a nominee: "I'll use the veto on you" (that week), or to someone else: "I'll use it on
 //         `aboutId`"
 // noVeto: the veto holder, to the HoH: "the nominations stay the same" (that week)
-export type PledgeKind = "safety" | "final2" | "vote" | "veto" | "noVeto";
+// power:  a secret power's holder, to someone who knows they have it: "I'll use it for you" (that week): take
+//         `aboutId` off the block (Ghost Swap, Overthrow), cancel a vote against them (Vote Nullifier), or vote them
+//         out (Extra Vote)
+export type PledgeKind = "safety" | "final2" | "vote" | "veto" | "noVeto" | "power";
 export type PledgeStatus = "open" | "kept" | "broken" | "void";
 
 export interface Pledge {
@@ -23,7 +26,8 @@ export interface Pledge {
     week: number; // safety: the week it applies; vote: the eviction it's about; final2: when it was made
     status: PledgeStatus;
     known?: boolean; // whoever it was made to knows it was broken
-    aboutId?: number; // veto: who it's to be used on, when that isn't `toId`
+    aboutId?: number; // veto: who it's to be used on, when that isn't `toId`; power: who it's for (or against)
+    power?: string; // power: which one (a PowerId)
 }
 
 // Something said to one houseguest that may or may not be true: "I'm voting to evict X", "the target is X".
@@ -80,6 +84,7 @@ const KIND_TEXT: { [k in PledgeKind]: string } = {
     vote: "their vote",
     veto: "the veto",
     noVeto: "to leave the nominations alone",
+    power: "their secret power",
 };
 
 // ---------- reputation ----------
@@ -301,6 +306,34 @@ export function settleVetoPledges(gs: MutableGameState, ledger: Ledger, povId: n
             news.push(...(kept ? keep(gs, ledger, p) : breakPledge(gs, ledger, p, true)));
         });
     return news;
+}
+
+// A secret power's moment came (or went): its holder's promises about it this week are kept or broken. `kept`: whether
+// it was used as promised for `aboutId`, or null when the promise no longer applies (they're not on the block now).
+export function settlePowerPledges(
+    gs: MutableGameState,
+    ledger: Ledger,
+    holderId: number,
+    power: string,
+    week: number,
+    kept: (aboutId: number) => boolean | null
+): LedgerNews[] {
+    const news: LedgerNews[] = [];
+    openPledges(ledger, "power")
+        .filter((p) => p.fromId === holderId && p.power === power && p.week === week)
+        .forEach((p) => {
+            const ok = getById(gs, p.toId).isEvicted || p.aboutId === undefined ? null : kept(p.aboutId);
+            if (ok === null) p.status = "void";
+            else news.push(...(ok ? keep(gs, ledger, p) : breakPledge(gs, ledger, p, true)));
+        });
+    return news;
+}
+
+// Promises about a secret power whose moment never came (its holder was the HoH, say): nothing to keep or break.
+export function voidPowerPledges(ledger: Ledger, beforeWeek: number) {
+    openPledges(ledger, "power")
+        .filter((p) => p.week < beforeWeek)
+        .forEach((p) => (p.status = "void"));
 }
 
 // The final Head of Household decides who goes to the final 2.

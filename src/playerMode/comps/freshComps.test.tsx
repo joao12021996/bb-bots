@@ -3,7 +3,7 @@ import ReactDOM from "react-dom";
 import { act } from "react-dom/test-utils";
 import { GameState } from "../../model";
 import { ALL_COMPS } from ".";
-import { beatPoints, MISSING_ROUNDS, missingRounds, RhythmTapComp, rhythmBeats, WhosMissingComp } from "./freshComps";
+import { MISSING_ROUNDS, missingRounds, RHYTHM_LENGTHS, RHYTHM_MISS, rhythmOff, rhythmPatterns, RhythmTapComp, WhosMissingComp } from "./freshComps";
 import { seededRand } from "./random";
 
 const gs = new GameState({ players: Array.from({ length: 12 }, (_, i) => ({ name: `HG${i}`, imageURL: "" })), jury: 5 });
@@ -15,8 +15,8 @@ describe("Who's Missing? and Rhythm Tap", () => {
     it("are in the weekly rotation, and fit their time limits", () => {
         expect(ALL_COMPS).toContain(WhosMissingComp);
         expect(ALL_COMPS).toContain(RhythmTapComp);
-        const beats = rhythmBeats(seededRand(3)).times;
-        expect(beats[beats.length - 1] + 1).toBeLessThan(RhythmTapComp.maxSeconds);
+        const longest = rhythmPatterns(seededRand(3)).reduce((sum, gaps) => sum + 2 * gaps.reduce((a, b) => a + b, 0) + 3, 0);
+        expect(longest).toBeLessThan(RhythmTapComp.maxSeconds);
         expect(WhosMissingComp.available!(gs, [])).toBe(true);
         expect(WhosMissingComp.available!(new GameState({ players: Array.from({ length: 6 }, (_, i) => ({ name: `HG${i}`, imageURL: "" })), jury: 3 }), [])).toBe(false);
     });
@@ -42,13 +42,25 @@ describe("Who's Missing? and Rhythm Tap", () => {
         expect(WhosMissingComp.progress!(r, MISSING_ROUNDS, ctx(5))).toBe(r.score);
     });
 
-    it("Rhythm Tap: right on the beat scores full marks, a quarter second off nothing", () => {
-        expect(beatPoints(0)).toBe(100);
-        expect(beatPoints(0.05)).toBe(80);
-        expect(beatPoints(-0.25)).toBe(0);
-        const { times, shown } = rhythmBeats(seededRand(9));
-        expect(shown.filter(Boolean).length).toBeLessThan(times.length / 2);
-        times.forEach((t, i) => i > 0 && expect(t).toBeGreaterThan(times[i - 1]));
+    it("Rhythm Tap: uneven rhythms, each longer than the last, the same for the same seed", () => {
+        const rounds = rhythmPatterns(seededRand(9));
+        expect(rhythmPatterns(seededRand(9))).toEqual(rounds);
+        expect(rounds.map((gaps) => gaps.length + 1)).toEqual(RHYTHM_LENGTHS);
+        rounds.forEach((gaps) => {
+            expect(new Set(gaps).size).toBeGreaterThan(1);
+            gaps.forEach((g) => expect(g).toBeGreaterThanOrEqual(0.25));
+        });
+    });
+
+    it("Rhythm Tap: every tap restarts the clock, so only the gaps count", () => {
+        const gaps = [1, 0.5, 1];
+        expect(rhythmOff(gaps, [10, 11, 11.5, 12.5])).toBe(0); // starting whenever you like
+        expect(rhythmOff(gaps, [0, 0.9, 1.4, 2.4])).toBeCloseTo(0.1); // one gap short: only that gap costs
+        expect(rhythmOff(gaps, [0, 1.1, 1.6, 2.6])).toBeCloseTo(0.1); // a slow gap costs as much as a fast one
+        expect(rhythmOff(gaps, [0, 1])).toBeCloseTo(2 * RHYTHM_MISS); // gaps never tapped
+        expect(rhythmOff(gaps, [0, 5, 5.5, 6.5])).toBeCloseTo(RHYTHM_MISS); // no gap costs more than a miss
+        expect(rhythmOff(gaps, [])).toBe(3 * RHYTHM_MISS);
+        expect(RhythmTapComp.format(-840)).toBe("0.84s off the beat");
     });
 
     it("Who's Missing?: a player picks, and it counts", () => {

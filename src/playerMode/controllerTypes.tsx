@@ -53,6 +53,7 @@ export const APPROACH_ANSWERS: { [kind: string]: [string, string] } = {
     vetoPlea: ["I'll use it on you.", "I can't promise that."],
     vetoKeep: ["They'll stay the same.", "I'm keeping my options open."],
     throwAsk: ["I'll throw it for you.", "I'm playing to win."],
+    powerUse: ["I'll use it for you.", "I can't promise that."],
 };
 
 export interface WeekProgress {
@@ -202,6 +203,11 @@ export interface PlayerSave {
     // "do you have a secret power?": what each houseguest told whoever asked (`saidYes`), so a lie comes out if the
     // power's played in the open (see exposePowerLies)
     powerTalk?: { fromId: number; toId: number; week: number; saidYes: boolean; exposed?: boolean }[];
+    // who knows which secret power a houseguest holds: told by the holder (`fromId` is the holder), or heard from
+    // someone who knew (see spreadPowerSecrets)
+    powerKnown?: { knowerId: number; holderId: number; power: string; fromId: number; week: number }[];
+    // "knowerId:holderId": who already asked a holder to use their power this week
+    powerUseAsked?: { week: number; pairs: string[] };
     // every comp played, for the season's story: who placed where (best first) and their scores
     compLog?: { week: number; title: string; comp: string; order: number[]; scores: { [id: number]: number } }[];
     // bots' conversations with each other, and who overheard them (see houseConversations); `talkRound` counts the

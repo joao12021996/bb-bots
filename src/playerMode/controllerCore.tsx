@@ -22,7 +22,7 @@ import { FeedLine } from "./social/feed";
 import { listNames } from "../utils/listStrings";
 import { dayLabel } from "./days";
 import { HOH } from "./terms";
-import { final2Partners, Ledger } from "./social/promises";
+import { final2Partners, Ledger, settlePowerPledges, voidPowerPledges } from "./social/promises";
 import { writeSave } from "./save/serialize";
 import { seedRng } from "./seeding";
 import { hash01, setPersonalitySource, PersonalityId } from "./social/personality";
@@ -272,10 +272,13 @@ export abstract class ControllerCore {
         return (this.state.approaches[id] || []).filter(
             (a) =>
                 alive(a.fromId) &&
-                (a.kind !== "pitch" || alive(a.targetId)) &&
+                // "we should go after X" means nothing at the final 3: no vote left, the final HoH decides alone
+                (a.kind !== "pitch" || (alive(a.targetId) && this.gameState.remainingPlayers > 3)) &&
                 (a.kind !== "sides" || alive(a.otherId)) &&
                 // nobody throws a comp they can't play, or for someone who can't play it
-                (a.kind !== "throwAsk" || (this.canPlayComp(id, a.role) && this.canPlayComp(a.fromId, a.role)))
+                (a.kind !== "throwAsk" || (this.canPlayComp(id, a.role) && this.canPlayComp(a.fromId, a.role))) &&
+                // a power that's been used (or lost) can't be asked for
+                (a.kind !== "powerUse" || this.heldPower(id)?.id === a.power)
         );
     }
 
@@ -823,6 +826,7 @@ export abstract class ControllerCore {
         const s = this.state;
         const week = s.gameState.phase;
         const due = (id: PowerId) => this.powers.slots.find((sl) => sl.id === id && sl.week === week);
+        voidPowerPledges(this.ledger, week);
         s.week.secretHoh = !!due("secretHoh");
         s.week.audienceNominee = !!due("audience");
         const audience = this.powers.enabled.includes("audience");
@@ -862,6 +866,12 @@ export abstract class ControllerCore {
                     "Who has it, and what it does? Nobody's saying.",
                 ]);
             });
+    }
+
+    // A secret power's moment: what its holder promised about it this week (see the powerUse approach) is kept or
+    // broken. `kept`: whether it was used as promised for (or against) someone; null if they're not on the block now.
+    protected settlePowerPromises(power: PowerId, holderId: number, kept: (aboutId: number) => boolean | null) {
+        this.mutate((gs) => settlePowerPledges(gs, this.ledger, holderId, power, gs.phase, kept)).forEach((n) => this.tell(n.toIds, n.text));
     }
 
     // Hidden Immunity: a nominee holding it can play it to come off the block. `repick(index, exclude, cb)`
@@ -942,10 +952,17 @@ export abstract class ControllerCore {
         const s = this.state;
         const holder = this.player(slot.holderId!);
         const noms = s.week.nomineeIds || [];
+        // promises to take someone off the block: kept if they came off it
+        const settle = (removed: number | null) => this.settlePowerPromises("ghostSwap", holder.id, (about) => (noms.includes(about) ? removed === about : null));
+        const skip = () => {
+            settle(null);
+            next();
+        };
         const candidates = () =>
             nonEvictedHouseguests(s.gameState).filter((hg) => hg.id !== s.week.hohId && hg.id !== holder.id && !(s.week.nomineeIds || []).includes(hg.id));
         const apply = (remove: number, add: number, notes: string[]) => {
             slot.used = true;
+            settle(remove);
             const ids = (s.week.nomineeIds || []).map((id) => (id === remove ? add : id));
             this.setNominees(ids, false);
             s.week.nominators = { ...(s.week.nominators || {}), [add]: holder.id };
@@ -976,7 +993,7 @@ export abstract class ControllerCore {
                     })
                 );
             };
-            this.immunityCheck([add], repick, (final, notes) => (final[0] >= 0 ? apply(remove, final[0], notes) : next()));
+            this.immunityCheck([add], repick, (final, notes) => (final[0] >= 0 ? apply(remove, final[0], notes) : skip()));
         };
         if (!this.isHuman(holder)) {
             const pick = botGhostSwap(
@@ -987,7 +1004,7 @@ export abstract class ControllerCore {
                 candidates().map((hg) => hg.id),
                 this.partnersOf(holder.id)
             );
-            return pick ? withImmunity(pick.remove, pick.add) : next();
+            return pick ? withImmunity(pick.remove, pick.add) : skip();
         }
         this.privately(holder.id, `${holder.name}, your ${POWERS.ghostSwap.name}`, () =>
             this.show({
@@ -1000,7 +1017,7 @@ export abstract class ControllerCore {
                 confirmLabel: "Take them off the block",
                 noneLabel: "Not this week",
                 resolve: (removed) => {
-                    if (removed.length === 0) return next();
+                    if (removed.length === 0) return skip();
                     this.show({
                         kind: "choose",
                         actorId: holder.id,
@@ -1022,8 +1039,16 @@ export abstract class ControllerCore {
         const holder = this.player(slot.holderId!);
         const noms = s.week.nomineeIds || [];
         const candidates = nonEvictedHouseguests(s.gameState).filter((hg) => hg.id !== s.week.hohId && hg.id !== holder.id);
+        // promises to get someone off the block: kept if they're not on the new one
+        const settle = (ids: number[] | null) =>
+            this.settlePowerPromises("overthrow", holder.id, (about) => (noms.includes(about) ? ids !== null && !ids.includes(about) : null));
+        const skip = () => {
+            settle(null);
+            next();
+        };
         const apply = (ids: number[]) => {
             slot.used = true;
+            settle(ids);
             this.exposePowerLies(holder.id);
             this.setNominees(ids, true);
             s.week.overthrowBy = holder.id;
@@ -1052,7 +1077,7 @@ export abstract class ControllerCore {
                 noms.length,
                 this.partnersOf(holder.id)
             );
-            return pick ? apply(pick) : next();
+            return pick ? apply(pick) : skip();
         }
         this.privately(holder.id, `${holder.name}, your ${POWERS.overthrow.name}`, () =>
             this.show({
@@ -1066,7 +1091,7 @@ export abstract class ControllerCore {
                 count: noms.length,
                 confirmLabel: "⚡ Overthrow",
                 noneLabel: "Not tonight",
-                resolve: (ids) => (ids.length > 0 ? apply(ids) : next()),
+                resolve: (ids) => (ids.length > 0 ? apply(ids) : skip()),
             })
         );
     }

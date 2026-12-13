@@ -39,7 +39,7 @@ import {
 import { Deal } from "./social/hohRoom";
 import { listNames } from "../utils/listStrings";
 import { weekStartDay } from "./days";
-import { HOLDABLE, POWERS } from "./social/powers";
+import { HOLDABLE, PowerId, POWERS } from "./social/powers";
 import { asksInterests, claimsInterest, Interests, interestLine } from "./social/interests";
 import { makeYourCase, offerFinal3, Pact } from "./social/endgame";
 import { previouslyOn } from "./social/narration";
@@ -415,7 +415,7 @@ export abstract class ControllerSocial extends ControllerComps {
                 this.throwRole(),
                 (id) => this.canPlayComp(id, this.throwRole() || "hoh")
             );
-            const pleas = [...this.vetoPleas(actor.id), ...this.powerAsks(actor.id)];
+            const pleas = [...this.vetoPleas(actor.id), ...this.powerAsks(actor.id), ...this.powerUseAsks(actor.id)];
             s.approaches[actor.id] = [...(s.approaches[actor.id] || []), ...pleas, ...fresh, ...deals];
             [...pleas, ...fresh, ...deals].forEach((a) => this.noteRead(actor.id, a.fromId));
             this.save();
@@ -547,6 +547,11 @@ export abstract class ControllerSocial extends ControllerComps {
         const cost = (action.kind === "meeting" ? 2 : 1) - (talking ? 1 : 0);
         if (!actor || this.actionsOf(actor.id) < cost || (!talking && cost <= 0)) return null;
         if (action.kind === "meeting" && (s.week.meetingBy || []).includes(actor.id)) return null;
+        // no asking an ally into an alliance (a new one or another of yours): you're already together
+        if (action.kind === "alliance" && this.allyIds(actor.id).includes(action.botId)) {
+            const together = this.alliancesOf(actor.id).find((a) => a.memberIds.includes(action.botId));
+            return { text: `You're already in ${together ? together.name : "an alliance"} with ${this.player(action.botId).name}.`, good: false };
+        }
         // bringing someone into an existing alliance: the rest of it has to agree first (see allianceCall)
         if (action.kind === "alliance" && action.allianceId !== undefined && !this.inviteAgreed(action.allianceId, action.botId)) {
             const a = getAlliance(s.book, action.allianceId);
@@ -667,6 +672,7 @@ export abstract class ControllerSocial extends ControllerComps {
             this.recordPowerTalk(actor.id, from.id, accept);
             outcome = this.mutate((gs) => {
                 if (accept && holds) {
+                    this.learnPower(from.id, actor.id, actor.id);
                     shiftRelationship(gs, actor.id, from.id, 0.04);
                     shiftTrust(this.ledger, from.id, actor.id, 0.05);
                     return { text: `You told ${from.name} the truth: the power's yours. They won't forget you trusted them.`, good: true };
@@ -674,6 +680,21 @@ export abstract class ControllerSocial extends ControllerComps {
                 if (accept) return { text: `You told ${from.name} you have a secret power. You don't. Whether they believe it is another matter.`, good: true };
                 if (holds) return { text: `You told ${from.name} it isn't you. It is. Play it in the open, and they'll know you lied.`, good: true };
                 return { text: `You told ${from.name} the truth: it isn't you.`, good: true };
+            });
+        } else if (approach.kind === "powerUse") {
+            const targetFor = (viewer: number) => (approach.targetId === from.id ? (viewer === from.id ? "you" : "them") : this.player(approach.targetId).name);
+            outcome = this.mutate((gs) => {
+                if (!accept) {
+                    shiftRelationship(gs, actor.id, from.id, -0.03);
+                    if (this.isHuman(from)) this.tell([from.id], `🤫 ${actor.name} wouldn't promise to use their secret power for you.`);
+                    return { text: `You didn't promise ${from.name} anything about your secret power.`, good: false };
+                }
+                const p = pledge(this.ledger, "power", actor.id, from.id, gs.phase);
+                p.power = approach.power;
+                p.aboutId = approach.targetId;
+                shiftRelationship(gs, actor.id, from.id, 0.05);
+                if (this.isHuman(from)) this.tell([from.id], `🤫 ${actor.name} promised to ${this.powerPromise(approach.power, targetFor(from.id))}.`);
+                return { text: `You promised ${from.name} you'll ${this.powerPromise(approach.power, targetFor(actor.id))}. Don't, and they'll know.`, good: true };
             });
         } else if (approach.kind === "voteAsk") {
             const target = this.player(approach.targetId).name;
@@ -749,6 +770,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 return `I need those nominations to stay the same. Don't use the ${VETO}, okay?`;
             case "powerAsk":
                 return "Be honest with me. Somebody in here got a secret power. Is it you?";
+            case "powerUse":
+                return this.powerUseText(approach.power, approach.targetId, from);
             case "throwAsk":
                 return approach.role === "hoh"
                     ? `I'm in trouble if I don't win ${HOH}. Throw the comp for me? I'll owe you: you're safe if I win.`
@@ -1182,6 +1205,8 @@ export abstract class ControllerSocial extends ControllerComps {
                 if (out.good) throws.push({ botId: action.botId, forId: actorId, role });
                 return out;
             }
+            case "tellPower":
+                return this.tellPowerTo(gs, actorId, action.botId);
             case "voteAsk":
                 return askForVote(gs, this.ledger, actorId, action.botId, action.targetId, noms, week, this.allyIds(actorId).includes(action.botId));
             case "tellVote":
@@ -1831,6 +1856,12 @@ export abstract class ControllerSocial extends ControllerComps {
                 }
                 return act({ kind: "final2", botId }, "accept", "decline");
             case "alliance": {
+                // already allied: no new alliance with them, and no asking them into another one
+                const together = this.alliancesOf(actor.id).find((a) => a.memberIds.includes(botId));
+                if (together) {
+                    botSays(line("alreadyAllied", together.name));
+                    return finish();
+                }
                 if (invite) {
                     if (!this.allianceTimeOpen()) {
                         botSays(line("notNow"));
@@ -1842,11 +1873,6 @@ export abstract class ControllerSocial extends ControllerComps {
                     }
                     return act({ kind: "alliance", botId, allianceId: invite.id }, "accept", "decline");
                 }
-                const together = this.alliancesOf(actor.id).find((a) => a.memberIds.includes(botId));
-                if (together && !intent.name) {
-                    botSays(line("alreadyAllied", together.name));
-                    return finish();
-                }
                 if (!this.allianceTimeOpen()) {
                     botSays(line("notNow"));
                     return finish();
@@ -1854,6 +1880,10 @@ export abstract class ControllerSocial extends ControllerComps {
                 return act({ kind: "alliance", botId, name: intent.name }, "accept", "decline");
             }
             case "pitch":
+                if (gs.remainingPlayers <= 3) {
+                    botSays(line("notNow"));
+                    return finish();
+                }
                 return act({ kind: "pitch", botId, targetId: intent.targetId, reason: intent.reason }, "pitchYes", "pitchNo", name(intent.targetId));
             case "tellVote":
                 if (!nomsSet || iAmHoh || noms.includes(actor.id) || !noms.includes(intent.targetId)) {
@@ -1957,6 +1987,188 @@ export abstract class ControllerSocial extends ControllerComps {
         const talk = (s.powerTalk = s.powerTalk || []);
         if (talk.some((t) => t.fromId === fromId && t.toId === toId && t.week === week)) return;
         talk.push({ fromId, toId, week, saidYes });
+    }
+
+    // ---------- telling someone which secret power you hold ----------
+
+    // The secret power `knowerId` knows `holderId` holds (and hasn't used), if they know it. Read by the screens.
+    public knownPower(knowerId: number, holderId: number): PowerId | undefined {
+        const held = this.heldPower(holderId);
+        if (!held) return undefined;
+        return (this.state.powerKnown || []).some((k) => k.knowerId === knowerId && k.holderId === holderId && k.power === held.id) ? held.id : undefined;
+    }
+
+    // `knowerId` finds out which secret power `holderId` holds, from `fromId`: the holder, or someone who knew.
+    protected learnPower(knowerId: number, holderId: number, fromId: number) {
+        const held = this.heldPower(holderId);
+        if (!held || knowerId === holderId || this.knownPower(knowerId, holderId)) return;
+        const s = this.state;
+        const week = this.gameState.phase;
+        (s.powerKnown = s.powerKnown || []).push({ knowerId, holderId, power: held.id, fromId, week });
+        const power = `the ${held.emoji} ${held.name}`;
+        if (fromId === holderId) {
+            this.noteIntel(knowerId, holderId, `🤫 Told you they hold ${power} (week ${week}).`);
+            return;
+        }
+        const by = this.player(fromId).name;
+        this.noteIntel(knowerId, holderId, `🤫 Holds ${power}: ${by} let it slip (week ${week}).`);
+        this.tell([knowerId], `🤫 ${by} let it slip: ${this.player(holderId).name} holds ${power}.`);
+    }
+
+    // A player tells `toId` which secret power they hold. Bots like being trusted with it; a player gets told.
+    protected tellPowerTo(gs: MutableGameState, actorId: number, toId: number): SocialOutcome {
+        const held = this.heldPower(actorId);
+        const to = getById(gs, toId);
+        if (!held) return { text: "You don't hold a secret power.", good: false };
+        if (this.knownPower(toId, actorId)) return { text: `${to.name} already knows.`, good: true };
+        this.recordPowerTalk(actorId, toId, true);
+        this.learnPower(toId, actorId, actorId);
+        if (this.isHuman(to)) {
+            this.tell([toId], `🤫 ${getById(gs, actorId).name} told you a secret: they hold the ${held.emoji} ${held.name}. ${held.blurb}`);
+        } else {
+            shiftRelationship(gs, actorId, toId, 0.04);
+            shiftTrust(this.ledger, toId, actorId, 0.05);
+        }
+        const loyal = this.allyIds(actorId).includes(toId) || partnerOf(this.showmances, actorId) === toId;
+        return {
+            text: `You told ${to.name} you hold the ${held.emoji} ${held.name}. ${loyal ? "They're on your side: it should stay between you." : "Will they keep it to themselves?"}`,
+            good: true,
+        };
+    }
+
+    // Telling another player (they can then ask you to use it). Free: it's only said.
+    public tellPower(toId: number): SocialOutcome | null {
+        const actor = this.socialActor;
+        if (!actor || !this.heldPower(actor.id)) return null;
+        this.reseed(`tellPower:${toId}`);
+        const outcome = this.mutate((gs) => this.tellPowerTo(gs, actor.id, toId));
+        this.state.socialLog.push(`${outcome.good ? "👍" : "👎"} ${outcome.text}`);
+        this.save();
+        return outcome;
+    }
+
+    // Who someone who knows `holderId`'s power could ask them to use it for (or, the Extra Vote, against) right now,
+    // as `viewerId` sees it: the Ghost Swap after the nominations, before the veto; the rest on eviction night's
+    // campaigning. None when it's not the moment, or the holder's the Head of Household. Read by the screens.
+    public powerUseTargets(holderId: number, power: string, viewerId: number): number[] {
+        const s = this.state;
+        const noms = s.week.nomineeIds || [];
+        if (noms.length === 0 || holderId === this.publicHohId(viewerId) || this.gameState.remainingPlayers <= 4) return [];
+        if (power === "ghostSwap") return s.step === Step.SocialAfternoon && !s.week.swapChecked ? noms.filter((id) => id !== holderId) : [];
+        if (s.step !== Step.SocialCampaign) return [];
+        if (power === "overthrow") return s.week.overthrowChecked ? [] : noms.filter((id) => id !== holderId);
+        if (power === "nullifier") return noms;
+        if (power === "extraVote") return noms.includes(holderId) ? [] : noms.filter((id) => id !== viewerId);
+        return [];
+    }
+
+    // What asking for a power to be used says: "take me off the block", from the asker.
+    public powerUseText(power: string, targetId: number, askerId: number): string {
+        const info = POWERS[power as PowerId];
+        const who = targetId === askerId ? "me" : this.player(targetId).name;
+        const has = `You've got the ${info.emoji} ${info.name}, I know you do.`;
+        switch (power) {
+            case "ghostSwap":
+                return `${has} Use it before the ${VETO}: take ${who} off the block. Please.`;
+            case "overthrow":
+                return `${has} Tonight's the night: overthrow the ${HOH} and get ${who} off the block.`;
+            case "nullifier":
+                return `${has} Cancel a vote against ${who} tonight. That's all I'm asking.`;
+            default:
+                return `${has} Use it tonight: vote ${who} out with me.`;
+        }
+    }
+
+    // The promise, as "you'll …" or "promised to …" (`who`: who it's for, or against).
+    public powerPromise(power: string, who: string): string {
+        const info = POWERS[power as PowerId];
+        switch (power) {
+            case "ghostSwap":
+                return `take ${who} off the block with the ${info.emoji} ${info.name}`;
+            case "overthrow":
+                return `use the ${info.emoji} ${info.name} to get ${who} off the block`;
+            case "nullifier":
+                return `cancel a vote against ${who} with the ${info.emoji} ${info.name}`;
+            default:
+                return `cast the ${info.emoji} ${info.name} against ${who}`;
+        }
+    }
+
+    // Bots who know a player's power come to ask them to use it: for themselves, or someone they're close to (the Extra
+    // Vote: against the nominee they want gone). One a block, and each bot once a week.
+    protected powerUseAsks(playerId: number): Approach[] {
+        const held = this.heldPower(playerId);
+        if (!held) return [];
+        const s = this.state;
+        const week = this.gameState.phase;
+        const asked = s.powerUseAsked && s.powerUseAsked.week === week ? s.powerUseAsked.pairs : [];
+        for (const bot of nonEvictedHouseguests(this.gameState)) {
+            if (this.isHuman(bot) || !this.knownPower(bot.id, playerId) || asked.includes(`${bot.id}:${playerId}`)) continue;
+            const targets = this.powerUseTargets(playerId, held.id, bot.id);
+            const rel = (id: number) => bot.relationships[id] ?? 0;
+            let target: number | undefined;
+            if (held.id === "extraVote") {
+                const worst = targets.length > 0 ? targets.reduce((a, b) => (rel(a) <= rel(b) ? a : b)) : undefined;
+                if (worst !== undefined && (rel(worst) < 0 || (s.week.nomineeIds || []).includes(bot.id))) target = worst;
+            } else if (targets.includes(bot.id)) target = bot.id;
+            else {
+                const close = targets.filter((id) => this.allyIds(bot.id).includes(id) || partnerOf(this.showmances, bot.id) === id || rel(id) > 0.4);
+                if (close.length > 0) target = close.reduce((a, b) => (rel(a) >= rel(b) ? a : b));
+            }
+            if (target === undefined) continue;
+            s.powerUseAsked = { week, pairs: [...asked, `${bot.id}:${playerId}`] };
+            return [{ kind: "powerUse", fromId: bot.id, power: held.id, targetId: target }];
+        }
+        return [];
+    }
+
+    // Whether the social actor can still ask `holderId` to use their power this week (once a week).
+    public canAskPowerUse(holderId: number): boolean {
+        const actor = this.socialActor;
+        const s = this.state;
+        if (!actor || !this.knownPower(actor.id, holderId)) return false;
+        const asked = s.powerUseAsked && s.powerUseAsked.week === this.gameState.phase ? s.powerUseAsked.pairs : [];
+        return !asked.includes(`${actor.id}:${holderId}`);
+    }
+
+    // A player who knows another player's power asks them to use it for (or against) `targetId`. They answer on
+    // their own social screen.
+    public askPowerUse(holderId: number, targetId: number): SocialOutcome | null {
+        const actor = this.socialActor;
+        const power = actor && this.knownPower(actor.id, holderId);
+        if (!actor || !power || !this.canAskPowerUse(holderId) || !this.powerUseTargets(holderId, power, actor.id).includes(targetId)) return null;
+        const s = this.state;
+        const week = this.gameState.phase;
+        const asked = s.powerUseAsked && s.powerUseAsked.week === week ? s.powerUseAsked.pairs : [];
+        s.powerUseAsked = { week, pairs: [...asked, `${actor.id}:${holderId}`] };
+        s.approaches[holderId] = [...(s.approaches[holderId] || []), { kind: "powerUse", fromId: actor.id, power, targetId }];
+        const holder = this.player(holderId);
+        const outcome: SocialOutcome = {
+            text: `You asked ${holder.name} to ${this.powerPromise(power, targetId === actor.id ? "you" : this.player(targetId).name)}. They'll answer on their ${
+                this.socialTogether ? "social screen" : "social turn"
+            }.`,
+            good: true,
+        };
+        s.socialLog.push(`👍 ${outcome.text}`);
+        this.save();
+        return outcome;
+    }
+
+    // Someone a holder told who isn't on their side may pass it on to their own allies (bots only: players decide for
+    // themselves). The holder may get wind of it.
+    protected spreadPowerSecrets(rand: () => number) {
+        [...(this.state.powerKnown || [])].forEach((k) => {
+            const held = this.heldPower(k.holderId);
+            const knower = this.player(k.knowerId);
+            if (!held || held.id !== k.power || knower.isEvicted || this.isHuman(knower)) return;
+            if (this.allyIds(k.knowerId).includes(k.holderId) || partnerOf(this.showmances, k.knowerId) === k.holderId) return;
+            if (rand() >= (this.personalities[k.knowerId] === "gossip" ? 0.5 : 0.25)) return;
+            const hearers = this.allyIds(k.knowerId).filter((id) => id !== k.holderId && !this.knownPower(id, k.holderId));
+            if (hearers.length === 0) return;
+            const to = hearers[Math.floor(rand() * hearers.length)];
+            this.learnPower(to, k.holderId, k.knowerId);
+            if (rand() < 0.4) this.tell([k.holderId], `👂 ${this.player(to).name} seems to know about your ${held.emoji} ${held.name}. Somebody talked.`);
+        });
     }
 
     // Read by the screens, so it changes nothing (see approachesFor).

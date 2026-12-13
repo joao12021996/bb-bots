@@ -81,6 +81,7 @@ const PROMISE: { [k in PledgeKind]: string } = {
     vote: "your vote",
     veto: "the veto",
     noVeto: "to leave the veto alone",
+    power: "your secret power",
 };
 
 // The memory, said to the one who did it ("you put me on the block in week 3"), or about them, to someone else.

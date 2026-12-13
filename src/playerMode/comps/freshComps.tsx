@@ -4,6 +4,7 @@ import { pressable, Subtle, Title } from "../ui/common";
 import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
 import { StageScores, useAnimationFrame, useBehind } from "./compUi";
 import { clamp, gaussian, Rand, sample, seededRand, shuffled } from "./random";
+import { play } from "../../sound/sound";
 
 // ---------------- Who's Missing? ----------------
 // A line-up of houseguests' faces flashes up; then one of them is gone. Who's missing? The line-ups get longer,
@@ -156,88 +157,156 @@ export const WhosMissingComp: CompDefinition = {
 };
 
 // ---------------- Rhythm Tap ----------------
-// Tap along with a beat. Each new tempo pulses for a few beats, then goes quiet: keep the beat going yourself.
-// The closer each tap to the beat, the more it scores.
+// One drum plays a rhythm; a second later, tap it back on the other drum. The first tap starts your clock, and
+// every tap restarts it: each gap between your taps is compared with the same gap in the rhythm, and what you're
+// off by is added up. Being off at one tap costs you that gap only, not the rest. The lowest total wins.
 
-const RHYTHM_SEGMENTS = 4;
-const RHYTHM_BEATS = 8; // a segment
-const RHYTHM_SHOWN = 3; // beats that pulse at the start of each segment
-const RHYTHM_LEAD = 1.5; // seconds before the first beat
-const RHYTHM_WINDOW = 0.25; // seconds either side of a beat that a tap counts for it
+export const RHYTHM_LENGTHS = [4, 5, 6, 7]; // beats in each round's rhythm
+const RHYTHM_LEAD = 0.8; // seconds before the rhythm's first beat
+const RHYTHM_PAUSE = 1; // seconds after the rhythm's last beat before it's your turn
+export const RHYTHM_MISS = 1; // a gap never tapped costs this many seconds; no gap costs more
+const RHYTHM_FIRST_WAIT = 5; // seconds to make your first tap
+const RHYTHM_BETWEEN = 1.8; // seconds showing how you did, between rounds
 
-// Beat times (seconds from the start), from the comp's seed: the same tempos for everyone.
-export function rhythmBeats(rand: Rand): { times: number[]; shown: boolean[] } {
-    const times: number[] = [];
-    const shown: boolean[] = [];
-    let t = RHYTHM_LEAD;
-    for (let seg = 0; seg < RHYTHM_SEGMENTS; seg++) {
-        const gap = 0.42 + rand() * 0.33; // 80 to 140 beats a minute
-        for (let b = 0; b < RHYTHM_BEATS; b++) {
-            times.push(Math.round(t * 1000) / 1000);
-            shown.push(b < RHYTHM_SHOWN);
-            t += gap;
-        }
-        t += 0.6; // a breath between tempos
-    }
-    return { times, shown };
+// Each round's rhythm, as the gaps (seconds) between its beats, from the comp's seed: the same for everyone.
+// The gaps are half, one or one and a half of a base beat, never all the same.
+export function rhythmPatterns(rand: Rand): number[][] {
+    return RHYTHM_LENGTHS.map((beats) => {
+        const base = 0.5 + rand() * 0.2;
+        const steps = Array.from({ length: beats - 1 }, () => [0.5, 1, 1, 1.5][Math.floor(rand() * 4)]);
+        if (steps.every((x) => x === steps[0])) steps[Math.floor(rand() * steps.length)] = steps[0] === 1 ? 0.5 : 1;
+        return steps.map((x) => Math.round(base * x * 1000) / 1000);
+    });
 }
 
-// A tap this far off the beat scores this much (out of 100).
-export function beatPoints(offSeconds: number): number {
-    return Math.max(0, Math.round(100 - Math.abs(offSeconds) * 400));
+// How far off (seconds) taps at these times are from a rhythm with these gaps: each gap between two taps against
+// the rhythm's, capped at RHYTHM_MISS, and every gap not tapped (yet) at RHYTHM_MISS. Taps past the last beat don't count.
+export function rhythmOff(gaps: number[], taps: number[]): number {
+    return gaps.reduce((sum, gap, i) => sum + (i + 1 < taps.length ? Math.min(RHYTHM_MISS, Math.abs(taps[i + 1] - taps[i] - gap)) : RHYTHM_MISS), 0);
 }
 
-// The score: the average of every beat (missed ones score nothing), less a little for each stray tap.
-function rhythmScore(points: number[], strays: number, beats: number): number {
-    return Math.max(0, Math.round(points.reduce((sum, p) => sum + p, 0) / beats - 2 * strays));
+const rhythmScore = (offSeconds: number) => -Math.round(offSeconds * 1000); // milliseconds off, higher is better
+const missedRounds = (rounds: number[][]) => rounds.reduce((sum, gaps) => sum + gaps.length * RHYTHM_MISS, 0);
+const formatOff = (seconds: number) => `${seconds.toFixed(2)}s`;
+
+type RhythmPhase = "listen" | "tap" | "between" | "done";
+
+function Drum(props: { emoji: string; label: string; lit: boolean; active: boolean; beats: number; done: number; onTap?: () => void }) {
+    const { emoji, label, lit, active, beats, done, onTap } = props;
+    return (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+            <div
+                // the keyboard is handled for the whole page (space or Enter), so not here too: that would tap twice
+                role={onTap ? "button" : undefined}
+                tabIndex={onTap ? 0 : undefined}
+                aria-label={onTap ? "Tap the drum" : undefined}
+                onPointerDown={
+                    onTap &&
+                    ((e) => {
+                        e.preventDefault();
+                        onTap();
+                    })
+                }
+                style={{
+                    width: 130,
+                    height: 130,
+                    borderRadius: "50%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "2.2rem",
+                    cursor: onTap ? "pointer" : "default",
+                    userSelect: "none",
+                    touchAction: "manipulation",
+                    transform: lit ? "scale(1.12)" : "scale(1)",
+                    transition: "transform 80ms, opacity 200ms",
+                    opacity: active ? 1 : 0.45,
+                    background: lit ? "rgba(124, 58, 237, 0.85)" : "rgba(124, 58, 237, 0.25)",
+                    border: "3px solid rgba(124, 58, 237, 0.9)",
+                }}
+            >
+                {emoji}
+            </div>
+            <div style={{ display: "flex", gap: 5 }}>
+                {Array.from({ length: beats }, (_, i) => (
+                    <span key={i} style={{ width: 9, height: 9, borderRadius: "50%", background: i < done ? "rgba(124, 58, 237, 0.9)" : "rgba(124, 58, 237, 0.2)" }} />
+                ))}
+            </div>
+            <Subtle>{label}</Subtle>
+        </div>
+    );
 }
 
 function RhythmTap(props: CompProps) {
-    const [beats] = React.useState(() => rhythmBeats(props.rand));
-    const state = React.useRef({ start: 0, points: [] as number[], strays: 0, done: false });
-    const [view, setView] = React.useState({ t: 0, pulse: false, flash: "" as string, score: 0 });
+    const [rounds] = React.useState(() => rhythmPatterns(props.rand));
+    const state = React.useRef({ phase: "listen" as RhythmPhase, phaseAt: performance.now(), played: 0, taps: [] as number[], offs: [] as number[], followAt: -1, tapAt: -1 });
+    const [, redraw] = React.useState(0);
     const { report, finish } = props;
-    const end = beats.times[beats.times.length - 1] + 0.6;
 
+    // Off so far, counting every gap not tapped yet (this round's and the rounds to come) as missed: what counts if time runs out.
+    const offNow = () => {
+        const s = state.current;
+        const done = s.offs.reduce((a, b) => a + b, 0);
+        if (s.offs.length >= rounds.length) return done;
+        return done + rhythmOff(rounds[s.offs.length], s.taps) + missedRounds(rounds.slice(s.offs.length + 1));
+    };
+
+    // what counts until the first tap: every gap missed (once, at the start: later reports must never be overwritten)
     React.useEffect(() => {
-        state.current.start = performance.now();
-        state.current.points = beats.times.map(() => -1);
-    }, [beats]);
+        report(rhythmScore(missedRounds(rounds)));
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const now = () => (performance.now() - state.current.start) / 1000;
-    const scoreNow = () => rhythmScore(state.current.points.map((p) => Math.max(0, p)), state.current.strays, beats.times.length);
+    const endRound = () => {
+        const s = state.current;
+        s.offs.push(rhythmOff(rounds[s.offs.length], s.taps));
+        s.taps = [];
+        s.phase = s.offs.length < rounds.length ? "between" : "done";
+        s.phaseAt = performance.now();
+        const score = rhythmScore(offNow());
+        if (s.phase === "done") finish(score);
+        else report(score);
+    };
 
     const tap = React.useCallback(() => {
         const s = state.current;
-        if (s.done) return;
-        const t = now();
-        let best = -1;
-        beats.times.forEach((bt, i) => {
-            if (s.points[i] < 0 && Math.abs(bt - t) <= RHYTHM_WINDOW && (best < 0 || Math.abs(bt - t) < Math.abs(beats.times[best] - t))) best = i;
-        });
-        if (best < 0) {
-            s.strays++;
-            setView((v) => ({ ...v, flash: "off" }));
-        } else {
-            s.points[best] = beatPoints(t - beats.times[best]);
-            setView((v) => ({ ...v, flash: s.points[best] >= 80 ? "great" : s.points[best] >= 40 ? "ok" : "late" }));
-        }
-        report(scoreNow());
-    }, [beats, report]); // eslint-disable-line react-hooks/exhaustive-deps
+        if (s.phase !== "tap") return; // before your turn: nothing happens
+        const t = performance.now();
+        play("tap");
+        s.tapAt = t;
+        s.taps.push(t / 1000);
+        if (s.taps.length > rounds[s.offs.length].length) endRound();
+        else report(rhythmScore(offNow()));
+        redraw((n) => n + 1);
+    }, [rounds, report]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useAnimationFrame(() => {
         const s = state.current;
-        if (s.done) return false;
-        const t = now();
-        if (t >= end) {
-            s.done = true;
-            const score = scoreNow();
-            setView((v) => ({ ...v, score, pulse: false }));
-            finish(score);
-            return false;
+        if (s.phase === "done") return false;
+        const t = performance.now();
+        const since = (t - s.phaseAt) / 1000;
+        const gaps = rounds[s.offs.length];
+        if (s.phase === "listen") {
+            let beat = RHYTHM_LEAD + gaps.slice(0, s.played).reduce((a, b) => a + b, 0);
+            while (s.played <= gaps.length && since >= beat) {
+                play("drum");
+                s.followAt = t;
+                beat += gaps[s.played] ?? 0;
+                s.played++;
+            }
+            const last = RHYTHM_LEAD + gaps.reduce((a, b) => a + b, 0);
+            if (s.played > gaps.length && since >= last + RHYTHM_PAUSE) {
+                s.phase = "tap";
+                s.phaseAt = t;
+            }
+        } else if (s.phase === "tap") {
+            const lastTap = s.taps[s.taps.length - 1];
+            if (lastTap === undefined ? since > RHYTHM_FIRST_WAIT : t / 1000 - lastTap > gaps[s.taps.length - 1] + RHYTHM_MISS) endRound();
+        } else if (since >= RHYTHM_BETWEEN) {
+            s.phase = "listen";
+            s.phaseAt = t;
+            s.played = 0;
         }
-        const i = beats.times.findIndex((bt) => Math.abs(bt - t) < 0.09);
-        setView((v) => ({ ...v, t, pulse: i >= 0 && beats.shown[i], score: scoreNow() }));
+        redraw((n) => n + 1);
     });
 
     React.useEffect(() => {
@@ -250,66 +319,73 @@ function RhythmTap(props: CompProps) {
         return () => window.removeEventListener("keydown", down);
     }, [tap]);
 
-    const quiet = !view.pulse && view.t > RHYTHM_LEAD && view.t < end;
+    const s = state.current;
+    const now = performance.now();
+    const round = Math.min(s.offs.length, rounds.length - 1);
+    const beats = rounds[round].length + 1;
+    const total = s.offs.reduce((a, b) => a + b, 0);
+    const lastOff = s.offs[s.offs.length - 1] ?? 0;
+    const hint =
+        s.phase === "done"
+            ? `Off the beat by ${formatOff(total)} in total`
+            : s.phase === "between"
+            ? `Off by ${formatOff(lastOff)} that round`
+            : s.phase === "tap"
+            ? s.taps.length === 0
+                ? "Your turn: tap it back!"
+                : "Keep going…"
+            : s.played > rounds[round].length
+            ? "Get ready…"
+            : "Listen…";
     return (
         <div style={{ textAlign: "center" }}>
-            <Title>{view.score}% on the beat</Title>
-            <Subtle>{view.t < RHYTHM_LEAD ? "Get ready…" : quiet ? "Keep the beat going…" : "Tap with the pulse!"}</Subtle>
-            <div
-                // the keyboard is handled for the whole page (space or Enter), so not here too: that would tap twice
-                role="button"
-                tabIndex={0}
-                aria-label="Tap the drum"
-                onPointerDown={(e) => {
-                    e.preventDefault();
-                    tap();
-                }}
-                style={{
-                    width: 170,
-                    height: 170,
-                    margin: "16px auto",
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "2.4rem",
-                    cursor: "pointer",
-                    userSelect: "none",
-                    touchAction: "manipulation",
-                    transform: view.pulse ? "scale(1.12)" : "scale(1)",
-                    transition: "transform 80ms",
-                    background: view.pulse ? "rgba(124, 58, 237, 0.85)" : "rgba(124, 58, 237, 0.25)",
-                    border: "3px solid rgba(124, 58, 237, 0.9)",
-                }}
-            >
-                {view.flash === "great" ? "🎯" : view.flash === "ok" ? "👍" : view.flash === "late" ? "😬" : view.flash === "off" ? "❌" : "🥁"}
+            <Title>{s.phase === "done" ? `${formatOff(total)} off the beat` : `Rhythm ${round + 1} of ${rounds.length}`}</Title>
+            <Subtle>{hint}</Subtle>
+            <div style={{ display: "flex", justifyContent: "center", gap: 32, margin: "16px auto", flexWrap: "wrap" }}>
+                <Drum emoji="🥁" label="Listen" lit={now - s.followAt < 120} active={s.phase === "listen"} beats={beats} done={s.phase === "listen" ? s.played : beats} />
+                <Drum
+                    emoji="👆"
+                    label="Tap it back"
+                    lit={now - s.tapAt < 120}
+                    active={s.phase === "tap"}
+                    beats={beats}
+                    done={s.phase === "tap" ? s.taps.length : s.phase === "listen" ? 0 : beats}
+                    onTap={tap}
+                />
             </div>
-            <Subtle>Tap the drum (or press space) on every beat, even when it stops pulsing.</Subtle>
+            <Subtle>Tap the right drum (or press space). Only the gaps between your taps count, not when you start.</Subtle>
         </div>
     );
 }
 
 function simulateRhythmTap(ctx: SimContext, skill: number, noise: Rand): SimResult {
-    const { times, shown } = rhythmBeats(seededRand(ctx.seed));
-    // with the pulse, everyone's close; without it, the weaker players drift
-    const points = times.map((_, i) => {
-        const spread = shown[i] ? 0.03 + 0.05 * (1 - skill) : 0.04 + 0.16 * (1 - skill);
-        const missed = noise() < 0.15 * (1 - skill);
-        return missed ? 0 : beatPoints(spread * gaussian(noise));
-    });
-    const strays = Math.round(3 * (1 - skill) * noise());
-    return { score: rhythmScore(points, strays, times.length) };
+    const rounds = rhythmPatterns(seededRand(ctx.seed));
+    // each gap off by a bit, more for weaker players and longer gaps; now and then a beat forgotten
+    let off = 0;
+    rounds.forEach((gaps) =>
+        gaps.forEach((gap) => {
+            const missed = noise() < 0.03 * (1 - skill);
+            off += missed ? RHYTHM_MISS : Math.min(RHYTHM_MISS, Math.abs(gaussian(noise) * (0.04 + 0.12 * (1 - skill)) * (0.6 + gap)));
+        }),
+    );
+    return { score: rhythmScore(off) };
 }
+
+const RHYTHM_GAPS = RHYTHM_LENGTHS.reduce((sum, beats) => sum + beats - 1, 0);
 
 export const RhythmTapComp: CompDefinition = {
     id: "rhythm-tap",
     name: "Rhythm Tap",
     emoji: "🥁",
     kind: "reflex",
-    rules: `Tap along with the beat. Each new tempo pulses for ${RHYTHM_SHOWN} beats, then goes quiet: keep it going yourself. The closer each tap is to the beat, the more it scores; stray taps cost a little. ${RHYTHM_SEGMENTS} tempos.`,
-    maxSeconds: Math.ceil(RHYTHM_LEAD + RHYTHM_SEGMENTS * (RHYTHM_BEATS * 0.75 + 0.6)) + 5,
+    rules: `Listen to the drum play a rhythm, then tap it back on your drum. Your first tap starts the clock, and every gap between your taps is compared with the rhythm's: what you're off by is added up. Start whenever you like; a gap you never tap costs ${RHYTHM_MISS} second. ${RHYTHM_LENGTHS.length} rhythms, each longer than the last. The lowest total wins.`,
+    // the slowest a round can take: listening, then the longest wait for the first tap and every gap tapped as late as can be
+    maxSeconds:
+        Math.ceil(
+            RHYTHM_LENGTHS.length * (RHYTHM_LEAD + RHYTHM_PAUSE + RHYTHM_FIRST_WAIT + RHYTHM_BETWEEN) + RHYTHM_GAPS * (0.7 * 1.5 * 2 + RHYTHM_MISS),
+        ) + 5,
     Component: RhythmTap,
     simulate: simulateRhythmTap,
-    botScore: (p) => Math.round(35 + 55 * p),
-    format: (s) => `${s}% on the beat`,
+    botScore: (p) => rhythmScore(RHYTHM_GAPS * (0.045 + 0.12 * (1 - p))),
+    format: (s) => `${formatOff(-s / 1000)} off the beat`,
 };

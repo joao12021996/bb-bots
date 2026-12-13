@@ -5,7 +5,7 @@ import { prefSubject } from "../prefs/prefs";
 
 export const muted$ = prefSubject<boolean>("muted", false);
 
-export type Cue = "click" | "win" | "lose" | "nominate" | "evict" | "vote" | "fanfare" | "power" | "tick" | "reveal" | "achievement";
+export type Cue = "click" | "win" | "lose" | "nominate" | "evict" | "vote" | "fanfare" | "power" | "tick" | "reveal" | "achievement" | "drum" | "tap";
 
 type Note = { f: number; at: number; len: number; type?: OscillatorType; gain?: number; slide?: number };
 
@@ -15,6 +15,9 @@ const semis = (n: number) => C4 * Math.pow(2, n / 12);
 const CUES: { [cue in Cue]: Note[] } = {
     click: [{ f: 880, at: 0, len: 0.04, type: "square", gain: 0.05 }],
     tick: [{ f: 1200, at: 0, len: 0.03, type: "square", gain: 0.04 }],
+    // Rhythm Tap: the drum that plays the rhythm, and the one the player taps (a little higher, to tell them apart)
+    drum: [{ f: 150, at: 0, len: 0.18, type: "sine", gain: 0.3, slide: -90 }],
+    tap: [{ f: 240, at: 0, len: 0.12, type: "sine", gain: 0.25, slide: -120 }],
     win: [
         { f: semis(12), at: 0, len: 0.12 },
         { f: semis(16), at: 0.1, len: 0.12 },

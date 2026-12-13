@@ -78,6 +78,7 @@ function ledgerBackstabs(gs: GameState, ledger: Ledger | undefined): MoveRecord[
         vote: ["promised their vote to, then voted out,", 2],
         veto: ["promised the veto to, then left on the block,", 2],
         noVeto: ["promised to leave the nominations alone, then crossed,", 2],
+        power: ["promised their secret power to, then didn't use it for,", 2],
     };
     ledger.pledges
         .filter((p) => p.status === "broken" && p.known)

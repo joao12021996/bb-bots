@@ -580,6 +580,69 @@ describe("player mode screens", () => {
         expect((c as any).powerAsks(0)).toEqual([]);
     });
 
+    it("secret powers: tell a bot which one you hold, it asks you to use it, and the promise is kept or broken", () => {
+        const setup = () => {
+            const c = controllerAtSocial();
+            c.state.powers = { enabled: ["ghostSwap"], slots: [{ id: "ghostSwap", week: 1, holderId: 0 }] };
+            return c;
+        };
+        const c = setup();
+        expect(c.knownPower(4, 0)).toBeUndefined();
+        c.talkToBot(4, "Can you keep a secret?", { kind: "tellPower", botId: 4 });
+        expect(c.knownPower(4, 0)).toBe("ghostSwap");
+        // not the moment yet: nothing to ask
+        expect((c as any).powerUseAsks(0)).toEqual([]);
+        // the nominations are in, before the veto: a nominee who knows asks to come off the block, once a week
+        const s = c.state;
+        s.step = Step.SocialAfternoon;
+        s.week.hohId = 1;
+        s.week.nomineeIds = [4, 5];
+        const asks = (c as any).powerUseAsks(0);
+        expect(asks).toEqual([{ kind: "powerUse", fromId: 4, power: "ghostSwap", targetId: 4 }]);
+        expect(c.approachText(asks[0])).toContain("take me off the block");
+        expect((c as any).powerUseAsks(0)).toEqual([]);
+        s.approaches[0] = asks;
+        expect(c.respondApproach(0, true)!.text).toContain("You promised HG4 you'll take them off the block");
+        const promise = () => c.ledger.pledges.find((p) => p.kind === "power")!;
+        expect(promise()).toMatchObject({ fromId: 0, toId: 4, aboutId: 4, power: "ghostSwap", status: "open" });
+        // swapped someone else off: they know you broke your word
+        (c as any).settlePowerPromises("ghostSwap", 0, (about: number) => (about === 5 ? true : false));
+        expect(promise().status).toBe("broken");
+        // and kept, the other way
+        const k = setup();
+        k.talkToBot(4, "Can you keep a secret?", { kind: "tellPower", botId: 4 });
+        k.state.step = Step.SocialAfternoon;
+        k.state.week.hohId = 1;
+        k.state.week.nomineeIds = [4, 5];
+        k.state.approaches[0] = (k as any).powerUseAsks(0);
+        k.respondApproach(0, true);
+        (k as any).settlePowerPromises("ghostSwap", 0, (about: number) => about === 4);
+        expect(k.ledger.pledges.find((p) => p.kind === "power")!.status).toBe("kept");
+        // once the power's used, nobody can ask for it
+        k.state.approaches[0] = [{ kind: "powerUse", fromId: 4, power: "ghostSwap", targetId: 4 }];
+        k.state.powers!.slots[0].used = true;
+        expect(k.approachesFor(0).filter((a) => a.kind === "powerUse")).toEqual([]);
+    });
+
+    it("secret powers: someone you told who isn't on your side may pass it on to their allies; your allies keep it", () => {
+        const c = controllerAtSocial();
+        c.state.powers = { enabled: ["nullifier"], slots: [{ id: "nullifier", week: 1, holderId: 0 }] };
+        const gs = new MutableGameState(c.gameState);
+        createAlliance(gs, c.state.book, [4, 5], "Night Shift");
+        c.state.gameState = new GameState(gs);
+        c.talkToBot(1, "Can you keep a secret?", { kind: "tellPower", botId: 1 }); // in The Vault with you
+        c.talkToBot(4, "Can you keep a secret?", { kind: "tellPower", botId: 4 });
+        (c as any).spreadPowerSecrets(() => 0);
+        expect(c.knownPower(5, 0)).toBe("nullifier"); // HG4 told their ally
+        expect(c.knownPower(2, 0)).toBeUndefined(); // HG1 kept it from The Vault's HG2 (who's yours too)
+    });
+
+    it("no alliance invites to someone you're already in an alliance with", () => {
+        const c = controllerAtSocial();
+        expect(c.socialAct({ kind: "alliance", botId: 1, name: "Side Deal" })!.text).toContain("already in The Vault with HG1");
+        expect(c.book.alliances.length).toBe(1);
+    });
+
     it("a veto holder can bargain: a deal trades the veto for a favour, and no deal leaves them free (and stings)", () => {
         const setup = (seed: number) => {
             const controller = controllerAtSocial();

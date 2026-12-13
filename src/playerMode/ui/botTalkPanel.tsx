@@ -85,9 +85,12 @@ export function BotTalkPanel(props: {
     const botVotes = botId !== hohId && !nomineeIds.includes(botId);
     const otherNoms = nomineeIds.filter((id) => id !== me.id);
     // (only alliances that agreed to bring them in: see the alliance meeting)
-    const joinable = controller.alliancesOf(me.id).filter((a) => !a.memberIds.includes(botId) && controller.inviteAgreed(a.id, botId));
+    // (and none at all for an ally: you're already together)
+    const allied = controller.allyIds(me.id).includes(botId);
+    const joinable = allied ? [] : controller.alliancesOf(me.id).filter((a) => !a.memberIds.includes(botId) && controller.inviteAgreed(a.id, botId));
     const name = (id: number) => controller.player(id).name;
     const throwRole = controller.throwRole(); // a comp coming up that they could throw for you
+    const myPower = controller.heldPower(me.id); // your secret power: you can tell them which it is
     // talking takes an action (once a block); then say all you want, for as long as they'll listen
     const started = controller.talkStarted(me.id, botId);
     const over = controller.talkOver(me.id, botId); // they ended it: nothing more to say this block
@@ -385,6 +388,16 @@ export function BotTalkPanel(props: {
                         🤝 Offer a final two for it
                     </button>
                 )}
+                {myPower && !controller.knownPower(botId, me.id) && (
+                    <button
+                        type="button"
+                        className={chip("warning")}
+                        title="They'll know which power you hold, and can ask you to use it for them. Will they keep it to themselves?"
+                        onClick={() => doAction(`Can you keep a secret? I've got the ${myPower.name}.`, { kind: "tellPower", botId })}
+                    >
+                        🤫 Tell them you hold the {myPower.emoji} {myPower.name}
+                    </button>
+                )}
                 {throwRole && !(throwRole === "veto" && nomineeIds.includes(botId)) && controller.canAskToThrow(me.id, botId, throwRole) && (
                     <button
                         type="button"
@@ -543,6 +556,8 @@ export function BotTalkPanel(props: {
                                                 ? "🏳️ I'll throw it"
                                                 : a.kind === "powerAsk"
                                                 ? "🤫 Yes, it's me"
+                                                : a.kind === "powerUse"
+                                                ? "🤫 I'll use it for you"
                                                 : "🤝 Accept"}
                                     </button>
                                     <button
@@ -554,7 +569,7 @@ export function BotTalkPanel(props: {
                                             ? "Not so sure"
                                             : a.kind === "final2"
                                               ? "Not yet"
-                                              : a.kind === "votePlea" || a.kind === "vetoPlea" || a.kind === "vetoKeep"
+                                              : a.kind === "votePlea" || a.kind === "vetoPlea" || a.kind === "vetoKeep" || a.kind === "powerUse"
                                                 ? "Can't promise"
                                                 : a.kind === "throwAsk"
                                                 ? "Playing to win"

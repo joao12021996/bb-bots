@@ -20,6 +20,7 @@ export type DealAction =
     | { kind: "tellVote"; botId: number; targetId: number } // "I'm voting to evict X" (true or not)
     | { kind: "voteAsk"; botId: number; targetId: number } // "vote out X with me"
     | { kind: "throwAsk"; botId: number } // "throw the next comp for me" (a favour: they're owed safety next week)
+    | { kind: "tellPower"; botId: number } // "I hold the secret power": they know which one, and can ask you to use it
     | { kind: "tellTarget"; botId: number; targetId: number } // the HoH: "the target is X" (true or not)
     | { kind: "flirt"; botId: number } // maybe the start of a showmance
     | { kind: "confront"; botId: number } // a blow-up: the house picks sides
@@ -34,7 +35,7 @@ export type DealAction =
     | { kind: "final3"; botId: number; targetId: number }
     | { kind: "juryCase"; botId: number };
 
-export const DEAL_KINDS = ["allianceCall", "throwAsk", "voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
+export const DEAL_KINDS = ["allianceCall", "throwAsk", "tellPower", "voteAsk", "final2", "voteDeal", "pity", "tellVote", "tellTarget", "flirt", "confront", "meeting", "snoop", "rumour", "vetoCase", "final3", "juryCase"];
 
 export function isDealAction(action: SocialAction): action is DealAction {
     return DEAL_KINDS.includes(action.kind);
@@ -69,7 +70,9 @@ export type Approach =
     | { kind: "powerAsk"; fromId: number } // "somebody got a secret power: is it you?"
     | { kind: "vetoKeep"; fromId: number } // the HoH, to the veto holder: "keep the nominations the same"
     | { kind: "sides"; fromId: number; otherId: number } // a blow-up between two houseguests: pick a side
-    | { kind: "throwAsk"; fromId: number; role: "hoh" | "veto" }; // "throw the comp for me" (they'd owe you)
+    | { kind: "throwAsk"; fromId: number; role: "hoh" | "veto" } // "throw the comp for me" (they'd owe you)
+    // someone who knows you hold a secret power: "use it for me" (`targetId`: who it's for, or against: see PowerUse)
+    | { kind: "powerUse"; fromId: number; power: string; targetId: number };
 
 function rand(): number {
     return Math.abs(rng().randomFloat());
@@ -218,8 +221,9 @@ export function botApproaches(gs: MutableGameState, book: AllianceBook, humanId:
             out.push({ kind: "invite", fromId: bot.id, name: randomAllianceName(book) });
             return;
         }
+        // at the final 3 there's no vote left to go after anyone with: the final HoH decides alone
         const target = bot.hitList.find((e) => e.id !== humanId && e.id !== bot.id && !getById(gs, e.id).isEvicted);
-        if (target && rand() < 0.45) {
+        if (target && rand() < 0.45 && nonEvictedHouseguests(gs).length > 3) {
             out.push({
                 kind: "pitch",
                 fromId: bot.id,

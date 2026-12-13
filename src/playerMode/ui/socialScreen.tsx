@@ -7,6 +7,7 @@ import { Approach, SocialAction, SocialOutcome } from "../social/socialActions";
 import { suggestAllianceName } from "../social/alliances";
 import { reasonLine } from "../social/pitch";
 import { BigButton, Face, Grid, Panel, Subtle, Title, whenDone } from "./common";
+import { POWERS } from "../social/powers";
 import { HOH } from "../terms";
 import { BotTalkPanel } from "./botTalkPanel";
 import { sessionFor } from "../net/netSession";
@@ -206,6 +207,22 @@ function ApproachCard(props: {
                 </button>
             </>
         );
+    } else if (approach.kind === "powerUse") {
+        text = (
+            <>
+                <b>{from.name}</b> knows your secret: "{controller.approachText(approach)}"
+            </>
+        );
+        buttons = (
+            <>
+                <button type="button" className="button is-small is-warning" onClick={() => props.onAnswer(true)}>
+                    🤫 I'll use it for you
+                </button>
+                <button type="button" className="button is-small is-light" onClick={() => props.onAnswer(false)}>
+                    Can't promise
+                </button>
+            </>
+        );
     } else {
         const existing = approach.allianceId !== undefined ? controller.book.alliances.find((a) => a.id === approach.allianceId) : undefined;
         const others = existing ? existing.memberIds.filter((m) => m !== from.id).map((m) => controller.player(m).name) : [];
@@ -369,14 +386,7 @@ export function SocialScreen(props: SocialScreenProps) {
                                     ? actionsLeft > 0 || controller.talkStarted(human.id, hg.id) || approachers.includes(hg.id)
                                         ? () => setMode({ kind: "talk", botId: hg.id })
                                         : undefined // out of actions: no new conversations
-                                    : session
-                                    ? () => setMode({ kind: "player", id: hg.id }) // online: text them (and invite them from there)
-                                    : actionsLeft > 0
-                                    ? () => {
-                                          setAllianceName(suggestAllianceName(controller.book));
-                                          setMode({ kind: "alliance", botId: hg.id });
-                                      }
-                                    : undefined
+                                    : () => setMode({ kind: "player", id: hg.id }) // text them online, invite them, secret powers
                             }
                         />
                     ))}
@@ -479,13 +489,52 @@ export function SocialScreen(props: SocialScreenProps) {
         );
     } else if (mode.kind === "player") {
         const other = getById(gs, mode.id);
-        body = !session ? (
-            <div />
-        ) : (
+        const myPower = controller.heldPower(human.id);
+        const theirPower = controller.knownPower(human.id, other.id); // they told you (or someone let it slip)
+        const theirInfo = theirPower && POWERS[theirPower];
+        const askFor = theirPower && controller.canAskPowerUse(other.id) ? controller.powerUseTargets(other.id, theirPower, human.id) : [];
+        const back = () => setMode({ kind: "pickBot" });
+        body = (
             <div>
                 <Face hg={other} caption={caption(other)} small={true} />
-                <PlayerChatPanel session={session} controller={controller} me={me} otherId={other.id} />
-                {actionsLeft > 0 && (
+                {session && <PlayerChatPanel session={session} controller={controller} me={me} otherId={other.id} />}
+                {theirInfo && (
+                    <Subtle>
+                        🤫 {other.name} holds the {theirInfo.emoji} {theirInfo.name}.{" "}
+                        {askFor.length > 0
+                            ? "Ask them to use it:"
+                            : controller.canAskPowerUse(other.id)
+                            ? theirPower === "ghostSwap"
+                                ? "You can ask them to use it once the nominations are in, before the veto."
+                                : "You can ask them to use it on eviction night, while the house campaigns."
+                            : "You've asked them about it this week."}
+                    </Subtle>
+                )}
+                {theirPower &&
+                    askFor.map((id) => (
+                        <BigButton
+                            key={id}
+                            kind="warning"
+                            onClick={() => {
+                                whenDone(controller.askPowerUse(other.id, id), record);
+                                back();
+                            }}
+                        >
+                            🤫 Ask them to {controller.powerPromise(theirPower, id === human.id ? "you" : controller.player(id).name)}
+                        </BigButton>
+                    ))}
+                {myPower && !controller.knownPower(other.id, human.id) && (
+                    <BigButton
+                        kind="warning"
+                        onClick={() => {
+                            whenDone(controller.tellPower(other.id), record);
+                            back();
+                        }}
+                    >
+                        🤫 Tell them you hold the {myPower.emoji} {myPower.name}
+                    </BigButton>
+                )}
+                {actionsLeft > 0 && !allies.includes(other.id) && (
                     <BigButton
                         kind="warning"
                         onClick={() => {

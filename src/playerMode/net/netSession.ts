@@ -57,6 +57,8 @@ export const NETWORKED_METHODS = [
     "hohAnswer",
     "endHohRoom",
     "backToSocial",
+    "tellPower",
+    "askPowerUse",
 ] as const;
 
 export interface Input {

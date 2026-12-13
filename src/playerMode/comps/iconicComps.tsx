@@ -26,6 +26,7 @@ function formatQuiz(s: number): string {
 const OTEV_ROUNDS = 5;
 const OTEV_SECONDS = 15; // per question
 const OTEV_PENALTY = 5; // a wrong answer
+const OTEV_FACES = 5; // faces to choose from: the answer and four others
 
 interface OtevQuestion {
     prompt: string;
@@ -49,7 +50,10 @@ function otevFacts(gs: GameState, history: WeekRecord[]): { prompt: string; answ
 }
 
 function otevQuestions(gs: GameState, history: WeekRecord[], rand: Rand): OtevQuestion[] {
-    return sample(rand, otevFacts(gs, history), OTEV_ROUNDS).map((f) => ({ ...f, field: shuffled(rand, gs.houseguests) }));
+    return sample(rand, otevFacts(gs, history), OTEV_ROUNDS).map((f) => {
+        const others = sample(rand, gs.houseguests.filter((hg) => hg.id !== f.answerId), OTEV_FACES - 1);
+        return { ...f, field: shuffled(rand, [getById(gs, f.answerId), ...others]) };
+    });
 }
 
 function Otev(props: CompProps) {
@@ -100,7 +104,8 @@ function Otev(props: CompProps) {
     };
 
     React.useEffect(() => {
-        if (!reveal && questions.length > 0 && elapsed >= OTEV_SECONDS) done(OTEV_SECONDS + OTEV_PENALTY + wrong.length * OTEV_PENALTY, false);
+        // running out of time costs the same however many wrong faces were picked
+        if (!reveal && questions.length > 0 && elapsed >= OTEV_SECONDS) done(OTEV_SECONDS + OTEV_PENALTY, false);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [elapsed, reveal]);
 
@@ -145,9 +150,10 @@ function simulateOtev(ctx: SimContext, skill: number, noise: Rand): SimResult {
     const answers: boolean[] = [];
     const picks: number[] = [];
     questions.forEach(() => {
-        const search = 2 + (1 - skill) * 5 + noise() * 2;
+        const search = 1.5 + (1 - skill) * 3 + noise() * 1.5;
         const knows = chance(noise, 0.45 + 0.5 * skill);
-        const seconds = knows ? search : search + OTEV_PENALTY * (1 + (chance(noise, 0.4) ? 1 : 0));
+        // not sure: wrong faces until the right one, about half of the others
+        const seconds = knows ? search : search + OTEV_PENALTY * (1 + Math.floor(noise() * (OTEV_FACES - 2)));
         answers.push(seconds < OTEV_SECONDS);
         picks.push(Math.round(seconds * 10) / 10);
     });
@@ -159,11 +165,11 @@ export const OtevComp: CompDefinition = {
     name: "The Oracle",
     emoji: "🗿",
     kind: "quiz",
-    rules: `The oracle demands answers about this season. Each one is a houseguest: find their face in the pile and bring it back. ${OTEV_ROUNDS} questions, ${OTEV_SECONDS} seconds each, and every wrong face costs ${OTEV_PENALTY} seconds. The fastest total time wins.`,
+    rules: `The oracle demands answers about this season. Each one is a houseguest: find their face in the pile and bring it back. ${OTEV_FACES} faces to choose from, ${OTEV_ROUNDS} questions, ${OTEV_SECONDS} seconds each, and every wrong face costs ${OTEV_PENALTY} seconds (running out of time costs ${OTEV_SECONDS + OTEV_PENALTY}). The fastest total time wins.`,
     maxSeconds: OTEV_ROUNDS * OTEV_SECONDS + 15,
     Component: Otev,
     simulate: simulateOtev,
-    botScore: (p) => -(OTEV_ROUNDS * (4 + (1 - p) * 9)),
+    botScore: (p) => -(OTEV_ROUNDS * (3 + (1 - p) * 7)),
     format: (s) => `${(-s).toFixed(1)}s`,
     progress: (r, n) => -sumSoFar(r, n),
     available: (gs, history) => otevFacts(gs, history).length >= OTEV_ROUNDS,

@@ -1729,13 +1729,23 @@ export class PlayerModeController extends ControllerHouse {
         const nomIds = noms.map((n) => n.id);
         const extra = this.activePower("extraVote");
         const nullifier = this.activePower("nullifier");
+        // promises about these powers (see the powerUse approach): the extra vote against someone, a vote against
+        // someone cancelled. Settled whether or not the power's used tonight.
+        let extraAgainst: number | null = null;
+        let nullified: number | null = null;
+        const settle = () => {
+            if (extra) this.settlePowerPromises("extraVote", extra.holderId!, (about) => (nomIds.includes(about) ? extraAgainst === about : null));
+            if (nullifier) this.settlePowerPromises("nullifier", nullifier.holderId!, (about) => (nomIds.includes(about) ? nullified === about : null));
+        };
         const castExtraVote = (target: number) => {
+            extraAgainst = target;
             extra!.used = true;
             adjust[target] = (adjust[target] || 0) + 1;
             notes.push(`${POWERS.extraVote.emoji} Someone cast an ${POWERS.extraVote.name} tonight.`);
             this.logMove("move", extra!.holderId!, target, `${this.player(extra!.holderId!).name} cast an ${POWERS.extraVote.name} against ${this.player(target).name}`, 2);
         };
         const nullifyVote = (target: number) => {
+            nullified = target;
             nullifier!.used = true;
             const against = Object.values(votes).filter((v) => v === target).length + (adjust[target] || 0);
             if (against > 0) adjust[target] = (adjust[target] || 0) - 1;
@@ -1794,7 +1804,11 @@ export class PlayerModeController extends ControllerHouse {
                 );
             });
         }
-        const runStep = (i: number): void => (i >= steps.length ? done() : steps[i](() => runStep(i + 1)));
+        const runStep = (i: number): void => {
+            if (i < steps.length) return steps[i](() => runStep(i + 1));
+            settle();
+            done();
+        };
         this.reseed("votepowers");
         runStep(0);
     }
