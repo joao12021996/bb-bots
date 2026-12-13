@@ -1,5 +1,5 @@
 import React from "react";
-import { GameState, Houseguest } from "../../model";
+import { CompStat, GameState, Houseguest } from "../../model";
 import { WeekRecord } from "../history";
 import { Rand } from "./random";
 import { CheatReason } from "../anticheat";
@@ -92,6 +92,20 @@ export function isStaged(comp: CompDefinition): boolean {
 
 export type CompKind = "endurance" | "skill" | "memory" | "quiz" | "luck" | "reflex";
 
+// The skill a kind of comp calls for: endurance and reflexes are Physical, memory and the quizzes about the
+// season are Memory, puzzles and estimating ("skill") are Brains. Luck comps call for none.
+export const KIND_STAT: { [k in CompKind]: CompStat | null } = {
+    endurance: "physical",
+    reflex: "physical",
+    memory: "memory",
+    quiz: "memory",
+    skill: "brains",
+    luck: null,
+};
+export function compStat(comp: { kind: CompKind }): CompStat | null {
+    return KIND_STAT[comp.kind];
+}
+
 export interface CompDefinition {
     id: string;
     name: string;
@@ -109,7 +123,7 @@ export interface CompDefinition {
     ownLuck?: boolean;
     Component: React.ComponentType<CompProps>;
     // A bot plays the same instance the players got (same questions, dice, maze...). `skill` is the bot's
-    // performance percentile from its Comp score (0 = worst, 1 = best); `noise` is the bot's own seeded randomness.
+    // performance percentile from the skill the comp calls for (0 = worst, 1 = best); `noise` is the bot's own seeded randomness.
     // Scores are always "higher is better".
     simulate: (ctx: SimContext, skill: number, noise: Rand) => SimResult;
     // Comps where bots play the standings (the dice comps): all the bots play alongside the players, round by round,

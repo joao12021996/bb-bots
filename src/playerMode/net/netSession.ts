@@ -1,4 +1,4 @@
-import { cleanInterests } from "../../career/myInterests";
+import { cleanGender, cleanInterests } from "../../career/myInterests";
 import { browserDevice, CheatReason, isCheatReason, isMarkedCheater, scoreProblem } from "../anticheat";
 import { BehaviorSubject, Subject } from "rxjs";
 import { cleanChat, cleanName } from "./filter";
@@ -628,6 +628,7 @@ export class NetSession {
             ...(seat.flagged === true ? { flagged: true } : {}),
             // their own likes and dislikes: only real ones, that hold together
             ...(cleanInterests(seat) || {}),
+            ...(cleanGender(seat.gender) ? { gender: cleanGender(seat.gender)! } : {}),
         };
         if (!canJoin(others, this.cast.length, clean)) {
             if (peerId === this.room.selfId) {

@@ -512,7 +512,7 @@ function HostSettings(props: { session: NetSession; status: NetStatus }) {
             <label className="bbb-toggle">
                 <input type="checkbox" checked={setup.hideSkills} onChange={(e) => session.updateSetup({ hideSkills: e.target.checked })} />
                 <span>
-                    🎲 <b>Skill randomizer</b>: secret, random Social and Comp scores for everyone, revealed when the season ends.
+                    🎲 <b>Skill randomizer</b>: secret, random scores for everyone (Likability, Persuasion, Physical, Memory, Brains), revealed when the season ends.
                 </span>
             </label>
             <RulesEditor

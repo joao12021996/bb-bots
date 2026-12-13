@@ -70,7 +70,7 @@ interface CompPlayProps {
     onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
     // the player started playing (saved, so reloading mid-comp can't get them a do-over)
     onStart?: () => void;
-    // skip the comp: a bot plays it for them, at their own Comp score (only before they start)
+    // skip the comp: a bot plays it for them, at their own comp skill (only before they start)
     onSkip?: () => void;
     // the player's score so far (and answers, in question comps), saved now and then: reloading mid-comp
     // leaves them with it. Online, the other players see it come in.

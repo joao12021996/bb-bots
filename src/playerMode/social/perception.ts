@@ -1,4 +1,4 @@
-import { getComp, getSocial, Houseguest } from "../../model";
+import { getComp, getPersuasion, getSocialGame, Houseguest } from "../../model";
 import { hashcode } from "../../utils";
 
 // Everyone sees everyone else's game a little differently. Comp wins are facts, but how good someone *really*
@@ -22,7 +22,7 @@ function blindSpot(observer: Person, target: Person, aspect: string): number {
 
 // How far off someone's read of others can be, in skill points (out of 10).
 function readError(observer: Person): number {
-    return clamp(3.2 - 0.25 * getSocial(observer as Houseguest), 0.8, 3);
+    return clamp(3.2 - 0.25 * getPersuasion(observer as Houseguest), 0.8, 3);
 }
 
 function feelings(observer: Person, target: Person): number {
@@ -38,8 +38,8 @@ export function perceivedComp(observer: Person, target: Person): number {
 
 // How strong (and dangerous) the observer thinks the target's social game is (0 to 10).
 export function perceivedSocial(observer: Person, target: Person): number {
-    if (observer.id === target.id) return getSocial(target as Houseguest);
-    const seen = getSocial(target as Houseguest) + readError(observer) * blindSpot(observer, target, "social") - 2 * feelings(observer, target);
+    if (observer.id === target.id) return getSocialGame(target as Houseguest);
+    const seen = getSocialGame(target as Houseguest) + readError(observer) * blindSpot(observer, target, "social") - 2 * feelings(observer, target);
     return clamp(seen, 0, 10);
 }
 

@@ -80,7 +80,7 @@ import { PastSeason } from "../model/playerProfile";
 import { SeasonCard } from "../career/seasonCard";
 import { play as playCue } from "../sound/sound";
 import { generateBlockbusterScene } from "./blockbusterScene";
-import { getComp, getSocial, PlayerProfile } from "../model";
+import { getComp, getPersuasion, getSocialGame, PlayerProfile, statLine, statsOf } from "../model";
 import { clearSave } from "./save/serialize";
 import { counterName, countOnce } from "../analytics/analytics";
 import { partnerOf } from "./social/showmance";
@@ -1642,7 +1642,7 @@ export class PlayerModeController extends ControllerHouse {
                 .map(Number)
                 .filter((voter) => this.isHuman({ id: voter }) && this.allyIds(voter).includes(votes[voter]))
                 .forEach((voter) =>
-                    this.backstab(voter, votes[voter], Math.max(0.1, Math.min(0.55, 0.6 - 0.05 * getSocial(getById(gs, voter)))))
+                    this.backstab(voter, votes[voter], Math.max(0.1, Math.min(0.55, 0.6 - 0.05 * getPersuasion(getById(gs, voter)))))
                 );
             const pawns = [...(s.week.pawns || [])];
             this.settlePawns(evictedIds);
@@ -2230,7 +2230,7 @@ export class PlayerModeController extends ControllerHouse {
         const keep = (hall: Hall, id: number | undefined) => {
             if (id === undefined || !gs.houseguests[id]) return;
             const hg = gs.houseguests[id];
-            const profile: PlayerProfile = { name: hg.name, imageURL: hg.imageURL, social: hg.social, comp: hg.comp };
+            const profile: PlayerProfile = { name: hg.name, imageURL: hg.imageURL, ...statsOf(hg) };
             if (!this.isHuman(hg)) {
                 profile.personality = this.personalities[id];
                 profile.throws = this.throwScore(id);
@@ -2277,7 +2277,7 @@ export class PlayerModeController extends ControllerHouse {
                         : "you shared a house last time",
                 };
             }
-            const profile: PlayerProfile = { name: hg.name, imageURL: hg.imageURL, social: hg.social, comp: hg.comp, past };
+            const profile: PlayerProfile = { name: hg.name, imageURL: hg.imageURL, ...statsOf(hg), past };
             if (!this.isHuman(hg)) {
                 profile.personality = this.personalities[id];
                 profile.throws = this.throwScore(id);
@@ -2443,13 +2443,13 @@ export class PlayerModeController extends ControllerHouse {
                 <h3 style={{ fontWeight: 800, fontSize: "1.2rem", margin: "16px 0 6px" }}>🎲 The hidden skills</h3>
                 <div className="bbb-skills-reveal">
                     {[...gs.houseguests]
-                        .sort((a, b) => getSocial(b) + getComp(b) - (getSocial(a) + getComp(a)))
+                        .sort((a, b) => getSocialGame(b) + getComp(b) - (getSocialGame(a) + getComp(a)))
                         .map((hg) => (
                             <div key={hg.id}>
                                 <img src={hg.imageURL} alt="" />
                                 <b>{hg.name}</b>
                                 <span>
-                                    🗣️ {getSocial(hg)} · 🏆 {getComp(hg)}
+                                    {statLine(hg)}
                                     {!this.state.humanIds.includes(hg.id) && ` · 🏳️ ${this.throwScore(hg.id)}`}
                                 </span>
                             </div>

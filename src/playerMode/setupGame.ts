@@ -1,4 +1,4 @@
-import { defaultJurySize, GameState, PlayerProfile, validateJurySize } from "../model";
+import { defaultJurySize, GameState, PlayerProfile, statsOf, validateJurySize } from "../model";
 import { Tribe } from "../model/tribe";
 import { CastOptionsOverride } from "../components/episode/episodeFactory";
 
@@ -27,8 +27,7 @@ export function buildSeason(
     const players: PlayerProfile[] = chosen.map((i) => ({
         name: cast[i].name,
         imageURL: cast[i].imageURL,
-        social: cast[i].social,
-        comp: cast[i].comp,
+        ...statsOf(cast[i]),
         castingScreenId: cast[i].castingScreenId,
         // who they are as a bot, when that's been chosen (the cast editor, a Hall season, All-Stars)
         ...(cast[i].personality !== undefined ? { personality: cast[i].personality } : {}),

@@ -36,7 +36,7 @@ const TIPS: { [id: string]: Omit<Tip, "id"> } = {
     comp: {
         title: "Your first competition",
         lines: [
-            "Competitions are real mini-games: what you score is what you get. The bots play the same game, with scores that depend on their Comp skill.",
+            "Competitions are real mini-games: what you score is what you get. The bots play the same game, with scores that depend on their Physical, Memory or Brains, whichever the comp calls for.",
             "Read the instructions on the next screen, then give it your best. If you lose, the social game can still keep you safe.",
         ],
     },

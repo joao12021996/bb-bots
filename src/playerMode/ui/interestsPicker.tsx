@@ -1,5 +1,6 @@
 import React from "react";
-import { loadMyInterests, saveMyInterests } from "../../career/myInterests";
+import { loadMyGender, loadMyInterests, saveMyGender, saveMyInterests } from "../../career/myInterests";
+import { Gender, GENDERS } from "../../model/playerProfile";
 import { canAdd, dealInterests, DISLIKES_EACH, INTERESTS, Interests, LIKES_EACH } from "../social/interests";
 
 // Your likes and dislikes: tap once to love it, twice to hate it, again to clear. Things that would contradict
@@ -7,6 +8,12 @@ import { canAdd, dealInterests, DISLIKES_EACH, INTERESTS, Interests, LIKES_EACH 
 export function InterestsPicker() {
     const [open, setOpen] = React.useState(false);
     const [mine, setMine] = React.useState<Interests>(() => loadMyInterests() || { likes: [], dislikes: [] });
+    const [gender, setGender] = React.useState<Gender | null>(() => loadMyGender());
+    const pickGender = (g: Gender) => {
+        const next = gender === g ? null : g;
+        setGender(next);
+        saveMyGender(next);
+    };
     const update = (next: Interests) => {
         setMine(next);
         saveMyInterests(next);
@@ -33,6 +40,21 @@ export function InterestsPicker() {
             </div>
             <p className="bbb-subtle">
                 {summary} Houseguests who share them warm to you; you can bring them up when you talk.
+            </p>
+            <p className="bbb-subtle">
+                Your gender:{" "}
+                {GENDERS.map((g) => (
+                    <button
+                        key={g.id}
+                        type="button"
+                        className={`button is-small ${gender === g.id ? "is-info" : "is-light"}`}
+                        aria-pressed={gender === g.id}
+                        onClick={() => pickGender(g.id)}
+                    >
+                        {g.emoji} {g.label}
+                    </button>
+                ))}{" "}
+                {gender ? "Houseguests of the same gender get on a little better with you." : "Not set."}
             </p>
             {open && (
                 <>

@@ -114,8 +114,8 @@ export const FR: { [english: string]: string } = {
     "Player {n}": "Joueur {n}",
     "Change name & face": "Changer de nom et de visage",
     "Skill randomizer": "Compétences au hasard",
-    "give everyone secret, random Social and Comp scores, so nobody knows who's strongest. Revealed when the season ends.":
-        "donne à chacun des notes Social et Épreuves secrètes et aléatoires, pour que personne ne sache qui est le plus fort. Révélées à la fin de la saison.",
+    "give everyone secret, random scores, so nobody knows who's strongest. Revealed when the season ends.":
+        "donne à chacun des notes secrètes et aléatoires, pour que personne ne sache qui est le plus fort. Révélées à la fin de la saison.",
     "Secret powers": "Pouvoirs secrets",
     Off: "Aucun",
     "Surprise me": "Surprends-moi",
@@ -135,8 +135,8 @@ export const FR: { [english: string]: string } = {
     "Shuffle bots": "Mélanger les bots",
     "tap to play": "touche pour jouer",
     "sitting out": "sur la touche",
-    "🗣️ Social and 🏆 Comp scores are set on the casting screen (or rolled in secret by the skill randomizer). Bots use both. For players, Social boosts your social moves and your sway in alliances; your comp results are all you.":
-        "Les notes 🗣️ Social et 🏆 Épreuves se règlent sur l'écran du casting (ou sont tirées en secret par les compétences au hasard). Les bots utilisent les deux. Pour les joueurs, le Social renforce tes actions sociales et ton influence dans les alliances ; tes résultats aux épreuves ne dépendent que de toi.",
+    "😊 Likability, 🗣️ Persuasion, 💪 Physical, 🧩 Memory and 🧠 Brains are set on the casting screen (or rolled in secret by the skill randomizer). Bots use them all. For players, Likability makes people like you and Persuasion makes your pitches, lies and deals land; your comp results are all you.":
+        "😊 Sympathie, 🗣️ Persuasion, 💪 Physique, 🧩 Mémoire et 🧠 Cerveau se règlent sur l'écran du casting (ou sont tirées en secret par les compétences au hasard). Les bots les utilisent toutes. Pour les joueurs, la Sympathie te rend apprécié et la Persuasion fait passer tes arguments, tes mensonges et tes accords ; tes résultats aux épreuves ne dépendent que de toi.",
     "Starting…": "C'est parti…",
     "Enter the house": "Entrer dans la maison",
     "Moving everyone into the house…": "Tout le monde emménage…",
@@ -234,8 +234,9 @@ export const FR: { [english: string]: string } = {
     "Invite houseguests who like you. Too many alliances and people start to notice you're playing every side.":
         "Invite les colocataires qui t'apprécient. Trop d'alliances, et on finit par remarquer que tu joues sur tous les tableaux.",
     "Your first competition": "Ta première épreuve",
-    "Competitions are real mini-games: what you score is what you get. The bots play the same game, with scores that depend on their Comp skill.":
-        "Les épreuves sont de vrais mini-jeux : ton score est ton résultat. Les bots jouent au même jeu, avec des scores qui dépendent de leur note Épreuves.",
+    "Competitions are real mini-games: what you score is what you get. The bots play the same game, with scores that depend on their Physical, Memory or Brains, whichever the comp calls for.":
+        "Les épreuves sont de vrais mini-jeux : ton score est ton résultat. Les bots jouent au même jeu, avec des scores qui dépendent de leur note Physique, Mémoire ou Cerveau, selon l'épreuve.",
+    "😊 Likability · 🗣️ Persuasion · 💪 Physical · 🧩 Memory · 🧠 Brains": "😊 Sympathie · 🗣️ Persuasion · 💪 Physique · 🧩 Mémoire · 🧠 Cerveau",
     "Read the instructions on the next screen, then give it your best. If you lose, the social game can still keep you safe.":
         "Lis les instructions à l'écran suivant, puis donne tout. Si tu perds, le jeu social peut encore te sauver.",
     "The Head of Household is safe for the week and picks who goes on the block. Winning keeps you safe, but every nominee will remember it was you.":

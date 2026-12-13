@@ -1,4 +1,4 @@
-import { PlayerProfile } from "../model/playerProfile";
+import { Gender, PlayerProfile, rolledStats } from "../model/playerProfile";
 import { hashcode } from "../utils/utilities";
 
 // Cartoon houseguests: every character is drawn from a handful of attributes (skin, face, hair, eyes, glasses,
@@ -178,7 +178,7 @@ export function statRoll(rand: () => number): number {
     return Math.max(1, Math.min(10, Math.round(STAT_MEAN + STAT_SPREAD * z)));
 }
 
-// A whole cast of cartoon houseguests, all different, with Social and Comp scores.
+// A whole cast of cartoon houseguests, all different, with all their stats and a gender.
 export function cartoonCast(n: number, seed: number = Math.floor(Math.random() * 1e9)): PlayerProfile[] {
     let s = seed >>> 0 || 1;
     const rand = () => {
@@ -189,7 +189,14 @@ export function cartoonCast(n: number, seed: number = Math.floor(Math.random() *
     };
     const looks = distinctLooks(n, rand);
     const names = castNames(n, rand);
-    return looks.map((look, i) => ({ name: names[i], imageURL: cartoonURL(look), social: statRoll(rand), comp: statRoll(rand) }));
+    return looks.map((look, i) => ({ name: names[i], imageURL: cartoonURL(look), ...rolledStats(() => statRoll(rand)), gender: lookGender(look, rand) }));
+}
+
+// A dealt houseguest's gender: anyone with facial hair is a man, the rest mostly men or women, now and then neither.
+export function lookGender(look: CartoonLook, rand: () => number): Gender {
+    if (look.facialHair > 0) return "m";
+    const r = rand();
+    return r < 0.06 ? "x" : r < 0.4 ? "m" : "f";
 }
 
 // ---------- reading a look back from a picture ----------

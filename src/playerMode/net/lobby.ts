@@ -1,5 +1,5 @@
 import { cleanInterests } from "../../career/myInterests";
-import { defaultJurySize, PlayerProfile, validateJurySize } from "../../model";
+import { defaultJurySize, Gender, PlayerProfile, rolledStats, validateJurySize } from "../../model";
 import { statRoll } from "../../cartoon/cartoon";
 import { SeasonRules, withDefaults } from "../rules";
 import { CastOptionsOverride } from "../../components/episode/episodeFactory";
@@ -20,6 +20,7 @@ export interface LobbySeat {
     // their own likes and dislikes, if they've set some (checked before use: see cleanInterests)
     likes?: string[];
     dislikes?: string[];
+    gender?: Gender; // their own, if they've set it (playing as themselves)
 }
 
 export interface LobbySetup {
@@ -109,15 +110,15 @@ export function buildOnlineSeason(
     const customs = setup.seats.filter((s) => s.castIndex === null);
     const pool: PlayerProfile[] = [
         ...cast,
-        ...customs.map((s) => ({ name: s.name, imageURL: s.imageURL, social: 5, comp: 5 })),
+        ...customs.map((s) => ({ name: s.name, imageURL: s.imageURL, social: 5, comp: 5, ...(s.gender ? { gender: s.gender } : {}) })),
     ];
     const playerIndexes = setup.seats.map((s) => (s.castIndex !== null ? s.castIndex : cast.length + customs.indexOf(s)));
     const botIndexes = houseOf(setup, cast)
         .filter((spot) => spot.kind === "bot")
         .map((spot) => (spot as { castIndex: number }).castIndex);
-    // skill randomizer: everyone gets secret, random Social and Comp scores
+    // skill randomizer: everyone gets secret, random scores
     const roll = () => statRoll(Math.random);
-    const rolled = setup.hideSkills ? pool.map((hg) => ({ ...hg, social: roll(), comp: roll() })) : pool;
+    const rolled = setup.hideSkills ? pool.map((hg) => ({ ...hg, ...rolledStats(roll) })) : pool;
     // everyone brings their own likes and dislikes, if they set any
     const players = rolled.map((hg, i) => {
         const seat = setup.seats[playerIndexes.indexOf(i)];

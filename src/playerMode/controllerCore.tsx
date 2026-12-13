@@ -1,7 +1,7 @@
 import React from "react";
 import { seenHistory, WeekRecord } from "./history";
 import { BehaviorSubject, Subject } from "rxjs";
-import { EpisodeType, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
+import { CompStat, EpisodeType, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
 import { hashcode, rng } from "../utils";
 import { BigBrotherVanilla } from "../components/episode/bigBrotherEpisode";
 import { Scene } from "../components/episode/scenes/scene";
@@ -760,10 +760,11 @@ export abstract class ControllerCore {
 
     // A bot's comp performance, adjusted for difficulty.
     // `seed`: the same skill every time for this seed (a comp that's replayed after a reload must come out the same)
-    protected botSkill(hg: Houseguest, seed?: string): number {
+    // `stat`: the skill the comp calls for (see compStat); left out, their overall comp strength.
+    protected botSkill(hg: Houseguest, seed?: string, stat?: CompStat | null): number {
         const shift = { easy: -0.12, normal: 0, hard: 0.08, cutthroat: 0.14 }[this.difficulty] ?? 0;
         const rand = seed === undefined ? undefined : seededRand(hashcode(`${seed}:skill:${hg.id}`));
-        return Math.max(0, Math.min(1, botPercentile(hg, rand) + shift));
+        return Math.max(0, Math.min(1, botPercentile(hg, rand, stat) + shift));
     }
 
     // How strategically bots play: going after threats with their votes and nominations, or voting on feelings.

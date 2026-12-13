@@ -1,5 +1,5 @@
 import { perceivedComp, perceivedSocial } from "./perception";
-import { GameState, getById, getSocial, Houseguest, MutableGameState, nonEvictedHouseguests } from "../../model";
+import { GameState, getById, getPersuasion, Houseguest, MutableGameState, nonEvictedHouseguests } from "../../model";
 import { rng } from "../../utils";
 import { shiftRelationship, socialFactor } from "./relationships";
 import { aliveMembers, Alliance, AllianceBook, alliancesOf } from "./alliances";
@@ -252,7 +252,7 @@ export function snoop(
     const candidates = book.alliances.filter((a) => !a.memberIds.includes(playerId) && aliveMembers(gs, a).length >= 2);
     if (candidates.length === 0) return { outcome: { text: "You wandered around the house, but didn't hear anything interesting.", good: false } };
     const a = candidates[Math.floor(rand() * candidates.length)];
-    const social = getSocial(player);
+    const social = getPersuasion(player);
     const heard = rand() < 0.45 + 0.03 * social;
     const caught = rand() < clamp(0.3 - 0.02 * social, 0.08, 0.3);
     const members = aliveMembers(gs, a);

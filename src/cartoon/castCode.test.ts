@@ -1,5 +1,7 @@
 import { cartoonCast, cartoonFor, lookFromURL } from "./cartoon";
 import { decodeCast, encodeCast } from "./castCode";
+import { getBrains, getComp, getMemory, getPersuasion, getPhysical, sameGenderPull, statLine } from "../model/playerProfile";
+import { botPercentile } from "../playerMode/comps/botScores";
 
 describe("sharing a cast", () => {
     it("round-trips names, cartoon looks, stats and relationships through a code", () => {
@@ -12,7 +14,9 @@ describe("sharing a cast", () => {
         expect(code).toMatch(/^[A-Za-z0-9_-]+$/); // safe in a link
         const back = decodeCast(code)!;
         expect(back.cast.map((p) => p.name)).toEqual(cast.map((p) => p.name));
-        expect(back.cast.map((p) => [p.social, p.comp])).toEqual(cast.map((p) => [p.social, p.comp]));
+        const stats = (p: any) => [p.social, p.persuasion, p.physical, p.memory, p.brains, p.gender];
+        expect(back.cast.map(stats)).toEqual(cast.map(stats));
+        expect(cast.every((p) => p.gender && p.persuasion && p.physical && p.memory && p.brains)).toBe(true);
         back.cast.forEach((p, i) => expect(lookFromURL(p.imageURL)).toEqual(lookFromURL(cast[i].imageURL)));
         expect(back.relationships).toEqual({ 0: { 1: 0.5, 2: -0.33 }, 3: { 0: 1 } });
     });
@@ -30,5 +34,35 @@ describe("sharing a cast", () => {
         expect([back.cast[1].social, back.cast[1].comp]).toEqual([10, 1]);
         expect(back.relationships).toBeUndefined();
         ["", "hello", "C1!!!", "C1" + btoa("not json"), "https://example.org/?join=ABCD"].forEach((junk) => expect(decodeCast(junk)).toBeNull());
+    });
+
+    it("reads a code from before the split: the old Comp score stands for every comp skill, Social for Persuasion", () => {
+        const old = "C1" + btoa(JSON.stringify({ c: [["Old", "", 8, 3]] })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        const p = decodeCast(old)!.cast[0];
+        expect([getPhysical(p), getMemory(p), getBrains(p), getComp(p), getPersuasion(p)]).toEqual([3, 3, 3, 3, 8]);
+        expect(p.gender).toBeUndefined();
+    });
+});
+
+describe("the stats", () => {
+    it("split Comp in three and Social in two, falling back on the old scores", () => {
+        const old = { social: 7, comp: 4 };
+        expect(statLine(old)).toBe("😊7 🗣️7 💪4 🧩4 🧠4");
+        const split = { social: 2, persuasion: 9, physical: 10, memory: 1, brains: 4, comp: 4 };
+        expect(statLine(split)).toBe("😊2 🗣️9 💪10 🧩1 🧠4");
+        expect(getComp(split)).toBe(5);
+    });
+
+    it("bots play a comp with the skill it calls for", () => {
+        const runner = { physical: 10, memory: 1, brains: 1 };
+        const fixed = () => 0.5; // an ordinary day
+        expect(botPercentile(runner, fixed, "physical")).toBeGreaterThan(botPercentile(runner, fixed, "memory") + 0.3);
+        expect(botPercentile(runner, fixed, null)).toBeCloseTo(botPercentile({ comp: 4 }, fixed));
+    });
+
+    it("pulls two of the same gender together a little", () => {
+        expect(sameGenderPull({ gender: "f" }, { gender: "f" })).toBeGreaterThan(0);
+        expect(sameGenderPull({ gender: "f" }, { gender: "m" })).toBe(0);
+        expect(sameGenderPull({}, {})).toBe(0);
     });
 });

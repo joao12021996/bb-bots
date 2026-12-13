@@ -1,4 +1,4 @@
-import { GameState, getById, getSocial, MutableGameState, nonEvictedHouseguests } from "../../model";
+import { GameState, getById, getPersuasion, MutableGameState, nonEvictedHouseguests } from "../../model";
 import { rng } from "../../utils";
 import { shiftRelationship } from "./relationships";
 
@@ -378,7 +378,7 @@ export function compareNotes(gs: MutableGameState, ledger: Ledger, week: number)
             const x = getById(gs, a.toId);
             const y = getById(gs, b.toId);
             if (!x || !y || x.isEvicted || y.isEvicted) return;
-            const p = clamp(0.12 + 0.45 * Math.max(0, x.relationships[y.id]) - 0.02 * getSocial(getById(gs, a.fromId)), 0.03, 0.6);
+            const p = clamp(0.12 + 0.45 * Math.max(0, x.relationships[y.id]) - 0.02 * getPersuasion(getById(gs, a.fromId)), 0.03, 0.6);
             if (rand() >= p) return;
             a.caught = true;
             b.caught = true;
@@ -406,7 +406,7 @@ export function checkVoteClaims(gs: MutableGameState, ledger: Ledger, week: numb
             if (vote === undefined || vote === c.aboutId || counts[c.aboutId] === undefined) return;
             const listener = getById(gs, c.toId);
             if (!listener || listener.isEvicted) return;
-            const p = clamp(0.45 - 0.035 * getSocial(getById(gs, c.fromId)), 0.1, 0.4) + (counts[vote] === 1 ? 0.3 : 0);
+            const p = clamp(0.45 - 0.035 * getPersuasion(getById(gs, c.fromId)), 0.1, 0.4) + (counts[vote] === 1 ? 0.3 : 0);
             if (rand() >= p) return;
             c.caught = true;
             caughtLying(gs, ledger, c.fromId, [c.toId]);

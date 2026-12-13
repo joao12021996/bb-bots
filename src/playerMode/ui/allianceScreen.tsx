@@ -30,7 +30,7 @@ function TalkItOut(props: { controller: PlayerModeController; alliance: Alliance
                     {side.targetId === a.target ? " (the pick)" : ""}: {side.memberIds.map(name).join(", ")}
                 </p>
             ))}
-            <Subtle>Argue your case: allies who like you (and a high Social) are easier to win over. Push too hard and it grates.</Subtle>
+            <Subtle>Argue your case: allies who like you (and a high Persuasion) are easier to win over. Push too hard and it grates.</Subtle>
             <div>
                 {sides
                     .filter((side) => side.targetId !== me.id)
@@ -341,7 +341,7 @@ function AllianceCard(props: { controller: PlayerModeController; alliance: Allia
                                       block.some((id) => a.memberIds.includes(id) && id !== me.id) ? ", even if that means one of your own" : ""
                                   }.`
                                 : `Who should ${a.name} go after?`}{" "}
-                            Persuasive (high Social) members have more sway.
+                            Persuasive members (high Persuasion) have more sway.
                         </Subtle>
                         <Grid>
                             {targetOptions.map((hg) => (

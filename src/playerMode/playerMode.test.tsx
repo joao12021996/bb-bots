@@ -63,8 +63,10 @@ import { answer, cast, newGame, Strategy } from "./testing";
 import { DEFAULT_RULES } from "./rules";
 
 function playSeason(n: number, humanIds: number[], strategy: Strategy, humansWin: boolean | "random", extras: Parameters<typeof newPlayerSave>[4] = {}) {
-    const controller = new PlayerModeController(newPlayerSave(newGame(n), humanIds, undefined, undefined, extras));
-    controller.state.seed = humanIds[0] * 7919 + n;
+    // the same season every run: the interests and first impressions are dealt from the save's seed too
+    const seed = humanIds[0] * 7919 + n;
+    const controller = new PlayerModeController(newPlayerSave(newGame(n), humanIds, undefined, undefined, { seed, ...extras }));
+    controller.state.seed = seed;
     const seen = new Set<string>();
     const scenes = new Set<string>();
     const nomCounts: [number, number][] = [];
@@ -2244,7 +2246,8 @@ describe("no do-overs: reloading in the middle of a comp", () => {
     it("keeps a finished score, and the comp that was picked", () => {
         // a comp that hands in its score as is (some, like guess the number, settle what's handed in into placings)
         rng().seed(1);
-        const controller = new PlayerModeController(newPlayerSave(newGame(8), [2]));
+        // (a fixed season: one dealt from the clock could open with a comp that settles its scores)
+        const controller = new PlayerModeController(newPlayerSave(newGame(8), [2], undefined, undefined, { seed: 1 }));
         let prompt: Prompt | null = null;
         controller.prompt$.subscribe((p) => (prompt = p));
         controller.start();
@@ -3812,7 +3815,7 @@ describe("secret powers", () => {
 
     // A controller at the start of a week, with some powers handed out by hand.
     function withPowers(slots: any[], n: number = 10) {
-        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(n), BigBrotherVanilla), [0]));
+        const controller = new PlayerModeController(newPlayerSave(prepareNextWeek(newGame(n), BigBrotherVanilla), [0], undefined, undefined, { seed: 1 }));
         controller.state.powers = { enabled: slots.map((sl) => sl.id), slots };
         controller.state.personalities = {};
         let prompt: Prompt | null = null;

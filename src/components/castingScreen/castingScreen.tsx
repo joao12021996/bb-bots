@@ -1,6 +1,6 @@
 import React from "react";
 import FileDrop from "react-file-drop";
-import { PlayerProfile, getSocial, getComp } from "../../model";
+import { PlayerProfile, getComp, getCompStat, COMP_STATS, Gender, Stats } from "../../model";
 import { SetupPortrait } from "../playerPortrait/setupPortrait";
 import { shuffle } from "lodash";
 import { RandomButton } from "./randomXButton";
@@ -86,9 +86,24 @@ export class CastingScreen extends React.Component<CastingScreenProps, CastingSc
     }
 
     private setStat(i: number) {
-        return (stat: "social" | "comp", value: number) => {
+        return (stat: keyof Stats, value: number) => {
             const newState = { ...this.state };
-            newState.players[i][stat] = value;
+            const p = newState.players[i];
+            // the first comp skill set splits the old single Comp score: the other two keep its value
+            if (stat !== "social" && stat !== "persuasion" && stat !== "comp") {
+                COMP_STATS.forEach((k) => (p[k] = getCompStat(p, k)));
+            }
+            p[stat] = value;
+            p.comp = getComp(p);
+            this.setState(newState);
+        };
+    }
+
+    private setGender(i: number) {
+        return (gender: Gender | undefined) => {
+            const newState = { ...this.state };
+            if (gender) newState.players[i].gender = gender;
+            else delete newState.players[i].gender;
             this.setState(newState);
         };
     }
@@ -110,9 +125,10 @@ export class CastingScreen extends React.Component<CastingScreenProps, CastingSc
                         selectCastPlayer(player.castingScreenId || -1);
                     }}
                     onRename={this.rename(i)}
-                    social={getSocial(player)}
-                    comp={getComp(player)}
+                    stats={player}
                     onStatChange={this.setStat(i)}
+                    gender={player.gender}
+                    onGenderChange={this.setGender(i)}
                     personality={player.personality}
                     onPersonalityChange={this.setPersonality(i)}
                     selected={this.state.selectedPlayers.has(player.castingScreenId || -1)}

@@ -37,7 +37,7 @@ export function compRecord(gs: GameState, history: WeekRecord[], id: number): st
 // and enemies last. Among friends and allies, the ones who win comps (they might win the Veto, and use it the right
 // way); among the rest, the ones who don't (they won't win it). An enemy who's done terribly in comps is as safe a
 // pick as a stranger, and an enemy who's a comp beast is never picked if there's anyone else. A bot goes only by
-// how it feels and the comp wins the whole house has seen: never anyone's Social or Comp scores.
+// how it feels and the comp wins the whole house has seen: never anyone's stats.
 export function botVetoPick(gs: GameState, book: AllianceBook, history: WeekRecord[], chooserId: number, options: number[], rand: Rand): number {
     const chooser = getById(gs, chooserId);
     const allies = alliesOf(book, chooserId);

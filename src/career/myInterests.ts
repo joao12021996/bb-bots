@@ -1,3 +1,4 @@
+import { Gender, GENDERS } from "../model/playerProfile";
 import { DISLIKES_EACH, Interests, interestsValid, LIKES_EACH } from "../playerMode/social/interests";
 
 // The player's own likes and dislikes, kept on this device and used in every season they play as themselves
@@ -31,7 +32,31 @@ export function cleanInterests(x: any): Interests | null {
     return out.likes.length > 0 && interestsValid(out) ? out : null;
 }
 
-// A profile with the player's own likes and dislikes on it (if they've set any).
-export function withMyInterests<T extends object>(profile: T, mine: Interests | null = loadMyInterests()): T {
-    return mine ? { ...profile, likes: [...mine.likes], dislikes: [...mine.dislikes] } : profile;
+// The player's own gender, kept on this device like their interests (null: not set).
+const GENDER_KEY = "bbb-my-gender";
+export function cleanGender(x: any): Gender | null {
+    return GENDERS.some((g) => g.id === x) ? (x as Gender) : null;
+}
+export function loadMyGender(): Gender | null {
+    try {
+        return cleanGender(window.localStorage.getItem(GENDER_KEY));
+    } catch (e) {
+        return null;
+    }
+}
+export function saveMyGender(g: Gender | null) {
+    try {
+        if (g) window.localStorage.setItem(GENDER_KEY, g);
+        else window.localStorage.removeItem(GENDER_KEY);
+    } catch (e) {
+        // storage blocked: it just won't be remembered
+    }
+}
+
+// A profile with the player's own likes and dislikes on it (if they've set any), and their gender, unless the
+// profile has one already (playing as a cast member: theirs stands).
+export function withMyInterests<T extends object>(profile: T, mine: Interests | null = loadMyInterests(), gender: Gender | null = loadMyGender()): T {
+    const out: any = mine ? { ...profile, likes: [...mine.likes], dislikes: [...mine.dislikes] } : { ...profile };
+    if (gender && !out.gender) out.gender = gender;
+    return out;
 }

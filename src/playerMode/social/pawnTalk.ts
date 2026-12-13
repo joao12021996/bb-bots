@@ -1,4 +1,4 @@
-import { getById, getSocial, Houseguest, MutableGameState } from "../../model";
+import { getById, getPersuasion, Houseguest, MutableGameState } from "../../model";
 import { rng } from "../../utils";
 import { shiftRelationship, socialFactor } from "./relationships";
 
@@ -58,7 +58,7 @@ export function tellPawn(gs: MutableGameState, hohId: number, toId: number, huma
 export function botPawnTalk(gs: MutableGameState, hoh: Houseguest, nomineeIds: number[], candidates: number[]): PawnTalk[] {
     if (nomineeIds.length < 2) return [];
     const target = [...nomineeIds].sort((a, b) => hoh.relationships[a] - hoh.relationships[b])[0];
-    const social = getSocial(hoh);
+    const social = getPersuasion(hoh);
     const talks: PawnTalk[] = [];
     candidates.forEach((id) => {
         const p = id === target ? 0.03 * social : 0.2 + 0.06 * social;

@@ -1,7 +1,7 @@
 import { Episode, EpisodeType, getById, Houseguest } from "../model";
 import { hashcode, rng } from "../utils";
 import { newEpisode } from "../subjects/subjects";
-import { CompDefinition, EnduranceDeals, Opponent, RoundData, SUDDEN_DEATH_WORST } from "./comps/compTypes";
+import { CompDefinition, compStat, EnduranceDeals, Opponent, RoundData, SUDDEN_DEATH_WORST } from "./comps/compTypes";
 import { CompRole, THROW_EFFORT, throwChance } from "./comps/throwing";
 import { HumanRounds } from "./comps/standings";
 
@@ -177,7 +177,7 @@ export abstract class ControllerComps extends ControllerCore {
     }
 
     // Bots play the exact same comp instance as the players (same seed: same questions, dice, maze...),
-    // performing according to their Comp score.
+    // performing according to the skill the comp calls for (see compStat).
     // Some bots throw the comp: they'd rather not win it (see throwing.ts).
     protected simulateBots(comp: CompDefinition, participants: Houseguest[], seed: number, role: CompRole): CompResult[] {
         return this.playBots(comp, participants, seed, this.botPlayers(comp, participants, seed, role));
@@ -196,7 +196,7 @@ export abstract class ControllerComps extends ControllerCore {
                 );
                 const roll = Math.abs(rng().randomFloat());
                 const threw = asked ? roll < Math.max(0.5, 1 - 0.15 * (info ? info.lies : 1)) : roll < throwing;
-                const percentile = Math.max(0, Math.min(1, this.botSkill(hg) + this.compBoost(hg.id, comp, seed)));
+                const percentile = Math.max(0, Math.min(1, this.botSkill(hg, undefined, compStat(comp)) + this.compBoost(hg.id, comp, seed)));
                 return { id: hg.id, skill: percentile * (threw ? THROW_EFFORT : 1), threw };
             });
     }
@@ -216,12 +216,12 @@ export abstract class ControllerComps extends ControllerCore {
         });
     }
 
-    // A bot plays a player's turn for them, as well as the player's own Comp score would play it (they skipped
+    // A bot plays a player's turn for them, as well as the player's own comp skill would play it (they skipped
     // the comp). The same result on every device, and after a reload.
     protected standInResult(comp: CompDefinition, participants: Houseguest[], seed: number, player: Houseguest): CompResult {
         const sim = comp.simulate(
             { seed, gameState: this.gameState, history: this.compHistory, participants, playerId: player.id },
-            this.botSkill(player, `${seed}:skip`),
+            this.botSkill(player, `${seed}:skip`, compStat(comp)),
             seededRand(hashcode(`${seed}:skip:${player.id}`))
         );
         return { id: player.id, score: sim.score, answers: sim.answers, picks: sim.picks };
@@ -434,7 +434,7 @@ export abstract class ControllerComps extends ControllerCore {
                     const sim = comp.simulate(
                         { seed, gameState: this.gameState, history: this.compHistory, participants, playerId: player.id },
                         // seeded: a device that joins in the middle of the comp gets here with the dice somewhere else
-                        this.botSkill(player, `${seed}:away`),
+                        this.botSkill(player, `${seed}:away`, compStat(comp)),
                         seededRand(hashcode(`${seed}:bot:${player.id}`))
                     );
                     const score = sofar && sofar.score !== null ? sofar.score : sim.score;
@@ -591,7 +591,7 @@ export abstract class ControllerComps extends ControllerCore {
             const pair = [a, b].map((id) => this.player(id));
             const guesses: TiebreakGuess[] = pair
                 .filter((hg) => !this.isHuman(hg))
-                .map((hg) => ({ id: hg.id, guess: botGuess(question, this.botSkill(hg, `${duelSeed}`), seededRand(hashcode(`${duelSeed}:${hg.id}`))) }));
+                .map((hg) => ({ id: hg.id, guess: botGuess(question, this.botSkill(hg, `${duelSeed}`, "brains"), seededRand(hashcode(`${duelSeed}:${hg.id}`))) }));
             const humans = this.playingHumans(pair);
             const settle = () => {
                 const closest = closestGuesses(question.answer, guesses);
@@ -641,7 +641,7 @@ export abstract class ControllerComps extends ControllerCore {
                         humans.forEach((h) => guesses.push({ id: h.id, guess: answers[h.id] }));
                         settle();
                     },
-                    (player) => botGuess(question, this.botSkill(player, `${duelSeed}`), seededRand(hashcode(`${duelSeed}:${player.id}`)))
+                    (player) => botGuess(question, this.botSkill(player, `${duelSeed}`, "brains"), seededRand(hashcode(`${duelSeed}:${player.id}`)))
                 );
             // the board first, unless every guess is already in (resuming)
             if (humans.every((h) => this.locked(`${key}:${h.id}`) !== undefined)) guessAll();
@@ -757,7 +757,9 @@ export abstract class ControllerComps extends ControllerCore {
             remaining.forEach((id) => (c[id] = !stage.includes(id) ? (been.includes(id) ? "✅ played" : "⏳ up later") : strikes[id] === 0 ? "🎭 🍷 no sips" : `🎭 ☠️ ${strikes[id]}/${STRIKES_OUT}`));
             return c;
         };
-        // as in the knockout: `stage` boards come after every glass, and are shown once
+        // as in the knockout: `stage` boards come after every glass, and are shown once. Every board has one: a
+        // device that picks the season up from a save (a reload, someone joining to watch) mustn't show again a
+        // board everyone has moved on from
         const board = (next: () => void, winnerId?: number, stage?: string) => {
             if (lines.length === 0 && winnerId === undefined) return next();
             if (stage && this.locked(stage) !== undefined) {
@@ -847,7 +849,9 @@ export abstract class ControllerComps extends ControllerCore {
                                     strikes: { ...strikes },
                                     onDecide: answer,
                                 })
-                            )
+                            ),
+                            undefined,
+                            `${key}:swap:seen`
                         ),
                     (swap) => drink(pourerId, targetId, pour, swap)
                 );
@@ -859,7 +863,9 @@ export abstract class ControllerComps extends ControllerCore {
                     board(() =>
                         this.privately(pourerId, `${pourer.name}, pour the wine`, () =>
                             this.show({ kind: "winePour", title, pourerId, targetId, strikes: { ...strikes }, onPour: answer })
-                        )
+                        ),
+                        undefined,
+                        `${key}:pour:seen`
                     ),
                 decideSwap
             );
@@ -892,7 +898,9 @@ export abstract class ControllerComps extends ControllerCore {
                                 confirmLabel: "Pick them",
                                 resolve: (ids) => answer(ids[0]),
                             })
-                        )
+                        ),
+                        undefined,
+                        `${key}:seen`
                     ),
                 then
             );
@@ -919,7 +927,7 @@ export abstract class ControllerComps extends ControllerCore {
             if (winnerId === null) {
                 const first = remaining[Math.floor(noise() * remaining.length)];
                 lines.push(`🎲 ${name(first)} is drawn to go first, and picks who to play against.`);
-                return board(() => chooseOpponent(first));
+                return board(() => chooseOpponent(first), undefined, `${key}:drawn:seen`);
             }
             if (fresh([winnerId]).length === 0) been = []; // everyone still in has been up: they all go again
             const pool = fresh([winnerId]).length > 0 ? fresh([winnerId]) : remaining.filter((id) => id !== winnerId);
@@ -931,7 +939,7 @@ export abstract class ControllerComps extends ControllerCore {
                 "You won your game, so you pick who goes up next. They pick who they play against.",
                 (upId) => {
                     lines.push(`👉 ${name(winnerId)} picks ${name(upId)} to go next.`);
-                    board(() => chooseOpponent(upId));
+                    board(() => chooseOpponent(upId), undefined, `${key}:next:seen`);
                 }
             );
         };
@@ -1074,7 +1082,7 @@ export abstract class ControllerComps extends ControllerCore {
             const play = (): void => {
                 while (Object.keys(matched).length < deck.length) {
                     if (!this.isHuman(this.player(actor))) {
-                        const skill = this.botSkill(this.player(actor), `${seed}:duel`);
+                        const skill = this.botSkill(this.player(actor), `${seed}:duel`, "memory");
                         turnOver(botFlip(deck, matched, seen, open.length ? open[0] : null, skill, hashcode(`${dseed}:mind:${actor}`)));
                         continue;
                     }
@@ -1131,7 +1139,7 @@ export abstract class ControllerComps extends ControllerCore {
             (r.answers && r.answers.length) || (r.picks && r.picks.length) ? comp.progress!(r, 1, ctx()) : SUDDEN_DEATH_WORST;
         // a bot plays the same fresh round, and only its first round counts
         const botRound = (hg: Houseguest) =>
-            scoreOf(comp.simulate(ctx(hg.id), this.botSkill(hg, `${sdSeed}:sd`), seededRand(hashcode(`${sdSeed}:bot:${hg.id}`))));
+            scoreOf(comp.simulate(ctx(hg.id), this.botSkill(hg, `${sdSeed}:sd`, compStat(comp)), seededRand(hashcode(`${sdSeed}:bot:${hg.id}`))));
         const scores: { [id: number]: number } = {};
         tied.filter((hg) => !this.isHuman(hg)).forEach((hg) => (scores[hg.id] = botRound(hg)));
         const humans = this.playingHumans(tied);

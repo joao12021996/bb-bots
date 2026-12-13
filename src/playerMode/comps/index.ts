@@ -13,6 +13,7 @@ import { MemoryWallComp } from "./memoryWall";
 import { GuessTheNumberComp } from "./guessTheNumber";
 import { MathRushComp, MazeRunnerComp, OddOneOutComp, ScrambleComp } from "./puzzleComps";
 import { RankEmComp } from "./rankEm";
+import { NumberCrunchComp } from "./numberCrunch";
 import { BullseyeComp, ColorClashComp, NumberGridComp, ReactionLightsComp, WhackComp } from "./reflexComps";
 import { SlidePuzzleComp } from "./slidePuzzle";
 import { PackingDayComp } from "./packingDay";
@@ -49,6 +50,7 @@ export const ALL_COMPS: CompDefinition[] = [
     OddOneOutComp,
     MazeRunnerComp,
     MathRushComp,
+    NumberCrunchComp,
     GuessTheNumberComp,
     WineCellarComp,
     // action

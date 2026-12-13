@@ -1,7 +1,7 @@
 import React from "react";
 import { MAP_MIN, MAP_MIN_ALL, MapEdge, RelationshipMap } from "./ui/relationshipMapData";
 import { memoryText, standout } from "./social/memories";
-import { exclude, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests } from "../model";
+import { exclude, GameState, getById, Houseguest, MutableGameState, nonEvictedHouseguests, sameGenderPull } from "../model";
 import { rng } from "../utils";
 import { generateHohCompScene } from "../components/episode/scenes/hohCompScene";
 import { Scene } from "../components/episode/scenes/scene";
@@ -1587,8 +1587,8 @@ export abstract class ControllerHouse extends ControllerSocial {
                 s.book,
                 s.humanIds,
                 this.watching ? (line) => this.watchNote(line) : undefined,
-                // kindred spirits: shared tastes make someone a likelier ally
-                (a, b) => 0.04 * compatibility(this.interestsOf(a), this.interestsOf(b))
+                // kindred spirits: shared tastes (and the same gender, a little) make someone a likelier ally
+                (a, b) => 0.04 * compatibility(this.interestsOf(a), this.interestsOf(b)) + sameGenderPull(getById(gs, a), getById(gs, b))
             ).forEach((invite) => {
                 s.approaches[invite.toId] = [
                     ...(s.approaches[invite.toId] || []),

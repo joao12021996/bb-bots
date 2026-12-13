@@ -10,7 +10,7 @@ import { FakeHub } from "./room";
 import { present$ } from "./presence";
 import { buildOnlineSeason, defaultSetup, houseOf } from "./lobby";
 import { cast as testCast } from "../testing";
-import { SeasonRules, withDefaults } from "../rules";
+import { COMP_KINDS, SeasonRules, withDefaults } from "../rules";
 
 const opts: SessionOptions = { launch: (controller) => controller.start(), hostWaitMs: 50, hashDelayMs: 10 };
 
@@ -118,6 +118,10 @@ function expectInSync(sessions: NetSession[]) {
         expect(stateHash(s.controller!.state)).toBe(hash);
     });
 }
+
+// For tests that hand in made-up scores: an endurance comp (scored in seconds lasted) won't take one handed in
+// faster than it could be lasted, so leave them out.
+const NO_ENDURANCE: Partial<SeasonRules> = { kinds: COMP_KINDS.map((k) => k.kind).filter((k) => k !== "endurance") };
 
 function setup(
     n: number,
@@ -266,7 +270,7 @@ describe("online play", () => {
     });
 
     it("plays comps at the same time, with everyone's score coming in live", () => {
-        const { hub, host, all } = setup(10, [1, 4, 7], 23);
+        const { hub, host, all } = setup(10, [1, 4, 7], 23, undefined, undefined, NO_ENDURANCE);
         let comps: ReturnType<typeof ownScreens> = [];
         for (let guard = 0; guard < 5000; guard++) {
             comps = ownScreens(all).filter((o) => o.prompt.kind === "compPlay");
@@ -327,7 +331,7 @@ describe("online play", () => {
     });
 
     it("a player who reloads mid-comp keeps the score they had, everywhere", () => {
-        const { hub, host, clients, all } = setup(10, [1, 4, 7], 23);
+        const { hub, host, clients, all } = setup(10, [1, 4, 7], 23, undefined, undefined, NO_ENDURANCE);
         let mine: ReturnType<typeof ownScreens>[number] | undefined;
         for (let guard = 0; guard < 5000 && !mine; guard++) {
             mine = ownScreens(clients).find((o) => o.prompt.kind === "compPlay" && o.session !== host && ownScreens(all).length >= 2);

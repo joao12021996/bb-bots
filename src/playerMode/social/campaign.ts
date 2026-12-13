@@ -1,4 +1,4 @@
-import { getById, getSocial, MutableGameState, nonEvictedHouseguests } from "../../model";
+import { getById, getSocial, getPersuasion, MutableGameState, nonEvictedHouseguests } from "../../model";
 import { rng } from "../../utils";
 import { shiftRelationship, socialFactor } from "./relationships";
 import { addClaim, adjustReputation, belief, final2Partners, hasFinal2, Ledger, LedgerNews, pledge, shiftTrust } from "./promises";
@@ -168,7 +168,7 @@ export function answerVoteQuestion(
     const others = nomineeIds.filter((id) => id !== intended);
     if (others.length === 0) return { said: intended, lied: false };
     let p = rel < -0.3 ? 0.25 : 0.05;
-    if (intended === askerId) p = clamp(0.55 + 0.03 * getSocial(voter) - 0.25 * rel, 0.2, 0.85);
+    if (intended === askerId) p = clamp(0.55 + 0.03 * getPersuasion(voter) - 0.25 * rel, 0.2, 0.85);
     if (rand() >= Math.min(0.95, p * lieMult)) return { said: intended, lied: false };
     const lie = others.find((id) => id !== askerId) ?? others[0];
     return { said: lie, lied: true };
@@ -186,7 +186,7 @@ export function blameVote(
     const voter = getById(gs, voterId);
     const target = getById(gs, targetId);
     if (scapegoatId === null) {
-        const found = rand() < clamp(0.4 - 0.03 * getSocial(voter), 0.1, 0.4);
+        const found = rand() < clamp(0.4 - 0.03 * getPersuasion(voter), 0.1, 0.4);
         if (!found) return { text: `You kept quiet. ${target.name} never figured out it was you.`, good: true, news: [] };
         shiftRelationship(gs, voterId, targetId, -0.15);
         return {
@@ -197,7 +197,7 @@ export function blameVote(
     }
     const goat = getById(gs, scapegoatId);
     const p = clamp(
-        0.25 + 0.05 * getSocial(voter) + 0.25 * Math.max(0, -target.relationships[scapegoatId]) + 0.15 * target.relationships[voterId],
+        0.25 + 0.05 * getPersuasion(voter) + 0.25 * Math.max(0, -target.relationships[scapegoatId]) + 0.15 * target.relationships[voterId],
         0.05,
         0.9
     ) * belief(ledger, targetId, voterId);

@@ -1,4 +1,4 @@
-import { GameState, getById, getSocial, Houseguest, MutableGameState, nonEvictedHouseguests } from "../../model";
+import { GameState, getById, getSocial, getPersuasion, Houseguest, MutableGameState, nonEvictedHouseguests } from "../../model";
 import { GoldenVeto } from "../../components/episode/veto/veto";
 import { castEvictionVote, HouseguestWithLogic } from "../../utils/ai/aiApi";
 import { rng } from "../../utils";
@@ -343,7 +343,7 @@ export interface MeetingResult {
     chemistryChange: number;
 }
 
-// An alliance meeting: everyone suggests a target, the persuasive (high Social) members try to win the others
+// An alliance meeting: everyone suggests a target, the persuasive (high Persuasion) members try to win the others
 // over, and the alliance goes with the most influential pick. Disagreement costs chemistry.
 // A plan B is only picked in Blockbuster weeks (`planB`), where the target can still win the Block Breaker.
 export function holdMeeting(
@@ -367,7 +367,7 @@ export function holdMeeting(
     const lines: string[] = [];
 
     // persuasion: the most social members make their case first. Players' minds are their own.
-    const persuaders = [...members].sort((x, y) => getSocial(y) - getSocial(x));
+    const persuaders = [...members].sort((x, y) => getPersuasion(y) - getPersuasion(x));
     const swayedBy: { [id: number]: number } = {};
     members
         .filter((m) => !isHuman(m.id))
@@ -376,7 +376,7 @@ export function holdMeeting(
                 const pick = sugg[p.id];
                 if (p.id === bot.id || pick === null || pick === sugg[bot.id]) continue;
                 const pSway = clamp(
-                    -0.1 + 0.06 * getSocial(p) + 0.3 * bot.relationships[p.id] - 0.4 * Math.max(0, bot.relationships[pick]),
+                    -0.1 + 0.06 * getPersuasion(p) + 0.3 * bot.relationships[p.id] - 0.4 * Math.max(0, bot.relationships[pick]),
                     0.02,
                     0.9
                 );
@@ -512,7 +512,7 @@ export function discussTarget(
             .filter((m) => m.id !== speakerId && !humanIds.includes(m.id) && positions[m.id] !== pick)
             .forEach((bot) => {
                 const chance = clamp(
-                    0.15 + 0.05 * getSocial(speaker) + 0.35 * bot.relationships[speakerId] - 0.4 * Math.max(0, bot.relationships[pick]),
+                    0.15 + 0.05 * getPersuasion(speaker) + 0.35 * bot.relationships[speakerId] - 0.4 * Math.max(0, bot.relationships[pick]),
                     0.05,
                     0.85
                 );
@@ -705,7 +705,7 @@ export function allianceVote(
 // Calling the alliance together takes them somewhere quiet, but not always quiet enough: houseguests outside it
 // might overhear. The higher the caller's Social, the less likely. Returns who heard.
 export function overhearMeeting(gs: GameState, a: Alliance, callerId: number): number[] {
-    const p = clamp(0.2 - 0.012 * getSocial(getById(gs, callerId)), 0.05, 0.2);
+    const p = clamp(0.2 - 0.012 * getPersuasion(getById(gs, callerId)), 0.05, 0.2);
     return nonEvictedHouseguests(gs)
         .filter((hg) => !a.memberIds.includes(hg.id))
         .filter(() => rand() < p)
@@ -894,7 +894,7 @@ export function proposeAlliance(
     const existing = join.allianceId !== undefined ? getAlliance(book, join.allianceId) : undefined;
     if (existing && existing.memberIds.includes(botId)) return { text: `${bot.name} is already in ${existing.name}.`, good: true };
     const members = existing ? existing.memberIds : [humanId];
-    if (botAcceptsInvite(gs, book, bot, members, getSocial(human))) {
+    if (botAcceptsInvite(gs, book, bot, members, getPersuasion(human))) {
         if (existing) {
             addMember(gs, existing, botId);
             return { text: `${bot.name} joined ${existing.name}!`, good: true };
@@ -920,7 +920,7 @@ export function leakAlliance(gs: MutableGameState, book: AllianceBook, a: Allian
     shiftRelationship(gs, humanId, outsiderId, 0.2 * socialFactor(human));
     a.memberIds.filter((m) => m !== humanId).forEach((m) => shiftRelationship(gs, m, outsiderId, -0.12));
     out.push({ text: `You told ${outsider.name} all about ${a.name}. ${outsider.name} owes you one.`, good: true });
-    const pCaught = clamp(0.65 - 0.055 * getSocial(human), 0.1, 0.6);
+    const pCaught = clamp(0.65 - 0.055 * getPersuasion(human), 0.1, 0.6);
     if (rand() < pCaught) out.push({ text: betray(gs, book, a, humanId, null, true), good: false });
     else {
         a.chemistry = clamp(a.chemistry - 0.05, 0, 1);
@@ -938,7 +938,7 @@ export function proposeMerge(gs: MutableGameState, book: AllianceBook, humanId: 
         .filter((id) => id !== humanId && !humanIds.includes(id))
         .filter((id) => {
             const newcomers = union.filter((m) => m !== id && !(into.memberIds.includes(id) ? into.memberIds : other.memberIds).includes(m));
-            return newcomers.length > 0 && !botAcceptsInvite(gs, book, getById(gs, id), newcomers, getSocial(human));
+            return newcomers.length > 0 && !botAcceptsInvite(gs, book, getById(gs, id), newcomers, getPersuasion(human));
         });
     if (refusers.length > 0) {
         refusers.forEach((id) => shiftRelationship(gs, humanId, id, -0.03));

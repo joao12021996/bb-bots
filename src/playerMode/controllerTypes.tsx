@@ -176,7 +176,7 @@ export interface PlayerSave {
     reads?: { [viewerId: number]: { [otherId: number]: { v: number; day: number; t?: number; td?: number } } };
     // Everything else each player has found out about each houseguest (overheard alliances, targets...), dated.
     dossier?: { [viewerId: number]: { [otherId: number]: { day: number; text: string }[] } };
-    statsHidden?: boolean; // skill randomizer: Social/Comp scores are random and secret until the end
+    statsHidden?: boolean; // skill randomizer: everyone's stats are random and secret until the end
     difficulty?: Difficulty; // how well bots play comps, and how strategically they vote
     rules?: SeasonRules; // house rules (see rules.ts); left out: the defaults
     guided?: boolean; // a guided season: the coach explains each part of the week the first time (see coach.ts)
@@ -281,7 +281,7 @@ export type Prompt =
           suddenDeath?: SuddenDeath;
           onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
           onStart?: () => void;
-          onSkip?: () => void; // skip the comp: a bot plays it for them, at their own Comp score
+          onSkip?: () => void; // skip the comp: a bot plays it for them, at their own comp skill
           onReport?: (score: number | null, answers?: boolean[], picks?: (number | string)[]) => void; // null: no score yet
           // a deal on the wall: ask a bot to drop for safety (whether they did), or take a bot's offer
           onDeal?: (action: "ask" | "accept", botId: number, seconds: number) => boolean;

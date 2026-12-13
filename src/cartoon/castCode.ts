@@ -1,7 +1,7 @@
-import { PlayerProfile } from "../model";
+import { Gender, GENDERS, getCompStat, getPersuasion, PlayerProfile } from "../model";
 import { cartoonFor, cartoonURL, decodeLook, encodeLook, lookFromURL } from "./cartoon";
 
-// A cast as a short code or link, to share with friends: names, cartoon looks, Social and Comp, and any custom
+// A cast as a short code or link, to share with friends: names, cartoon looks, stats and gender, and any custom
 // relationships. Uploaded photos are too big to fit in a link, so whoever opens it gets a cartoon instead.
 
 const PREFIX = "C1";
@@ -41,7 +41,11 @@ export function encodeCast(cast: PlayerProfile[], relationships?: Relationships)
         if (look) img = "l" + encodeLook(look);
         else if (/^https?:\/\//.test(p.imageURL) && p.imageURL.length <= MAX_URL) img = "u" + p.imageURL;
         else photosLeftOut++;
-        return [p.name, img, clampStat(p.social), clampStat(p.comp)];
+        // [name, picture, likability, comp, persuasion, physical, memory, brains, gender]: the first four as before the
+        // split (comp: the comp skills' average), so an older version still reads the code
+        const skills = (["physical", "memory", "brains"] as const).map((k) => getCompStat(p, k));
+        const comp = clampStat(skills.reduce((a, b) => a + b, 0) / 3);
+        return [p.name, img, clampStat(p.social), comp, getPersuasion(p), ...skills, p.gender || ""];
     });
     const data: any = { c: people };
     if (relationships) {
@@ -69,7 +73,15 @@ export function decodeCast(input: string): SharedCast | null {
             const img = String(p[1] || "");
             const look = img.startsWith("l") ? decodeLook(img.slice(1)) : null;
             const imageURL = look ? cartoonURL(look) : img.startsWith("uhttp") ? img.slice(1, 1 + MAX_URL) : cartoonFor(name);
-            return { name, imageURL, social: clampStat(p[2]), comp: clampStat(p[3]) };
+            const profile: PlayerProfile = { name, imageURL, social: clampStat(p[2]), comp: clampStat(p[3]) };
+            if (p.length > 7) {
+                profile.persuasion = clampStat(p[4]);
+                profile.physical = clampStat(p[5]);
+                profile.memory = clampStat(p[6]);
+                profile.brains = clampStat(p[7]);
+            }
+            if (GENDERS.some((g) => g.id === p[8])) profile.gender = p[8] as Gender;
+            return profile;
         });
         let relationships: Relationships | undefined;
         if (data.r && typeof data.r === "object") {

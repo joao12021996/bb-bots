@@ -1,7 +1,7 @@
 import React from "react";
 import { DAY_PART, dayLabel } from "../days";
 import { shuffle } from "lodash";
-import { defaultJurySize, validateJurySize, Episode, EpisodeType, getById, getComp, getSocial, PlayerProfile } from "../../model";
+import { defaultJurySize, validateJurySize, Episode, EpisodeType, getById, PlayerProfile, rolledStats, statLine } from "../../model";
 import { cast$, episodes$, getCast, newEpisode } from "../../subjects/subjects";
 import { PregameEpisode } from "../../components/episode/pregameEpisode";
 import { activatePlayerMode, Difficulty, migrateSave, newPlayerSave, PlayerModeController, PlayerSave } from "../playerModeController";
@@ -199,9 +199,9 @@ export function PlayerSetup() {
     const start = async () => {
         if (!ready) return;
         setStarting(true);
-        // skill randomizer: everyone gets secret, random Social and Comp scores
+        // skill randomizer: everyone gets secret, random scores
         const roll = () => statRoll(Math.random);
-        const rolled = hideSkills ? pool.map((hg) => ({ ...hg, social: roll(), comp: roll() })) : pool;
+        const rolled = hideSkills ? pool.map((hg) => ({ ...hg, ...rolledStats(roll) })) : pool;
         // playing alone: you bring your own likes and dislikes (with more players on one device, everyone's are dealt)
         const players = playerCount === 1 ? rolled.map((hg, i) => (i === selected[0] ? withMyInterests(hg) : hg)) : rolled;
         const setup = buildSeason(players, selected, bots, cast$.value.options || {}, hohVeto, jury);
@@ -315,7 +315,7 @@ export function PlayerSetup() {
                 <input type="checkbox" checked={hideSkills} onChange={(e) => setHideSkills(e.target.checked)} />
                 <span>
                     🎲 <b>{t("Skill randomizer")}</b>:{" "}
-                    {t("give everyone secret, random Social and Comp scores, so nobody knows who's strongest. Revealed when the season ends.")}
+                    {t("give everyone secret, random scores, so nobody knows who's strongest. Revealed when the season ends.")}
                 </span>
             </label>
             {playerCount === 1 && <InterestsPicker />}
@@ -385,11 +385,9 @@ export function PlayerSetup() {
                                 <span>{t("tap to play")}</span>
                             ) : role(i) === "bot" ? (
                                 hideSkills ? (
-                                    <span>🤖 🗣️? 🏆?</span>
+                                    <span>🤖 ❓</span>
                                 ) : (
-                                    <span>
-                                        🤖 🗣️{getSocial(hg)} 🏆{getComp(hg)}
-                                    </span>
+                                    <span title={t("😊 Likability · 🗣️ Persuasion · 💪 Physical · 🧩 Memory · 🧠 Brains")}>🤖 {statLine(hg)}</span>
                                 )
                             ) : (
                                 <span>{t("sitting out")}</span>
@@ -400,7 +398,7 @@ export function PlayerSetup() {
             </Grid>
             <Subtle>
                 {t(
-                    "🗣️ Social and 🏆 Comp scores are set on the casting screen (or rolled in secret by the skill randomizer). Bots use both. For players, Social boosts your social moves and your sway in alliances; your comp results are all you."
+                    "😊 Likability, 🗣️ Persuasion, 💪 Physical, 🧩 Memory and 🧠 Brains are set on the casting screen (or rolled in secret by the skill randomizer). Bots use them all. For players, Likability makes people like you and Persuasion makes your pitches, lies and deals land; your comp results are all you."
                 )}
             </Subtle>
             <BigButton kind="success" disabled={!ready || starting} onClick={start}>

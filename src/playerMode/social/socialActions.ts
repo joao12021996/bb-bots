@@ -154,7 +154,7 @@ export function feelingLabel(relationship: number): { label: string; emoji: stri
     return { label: "Enemy", emoji: "😠" };
 }
 
-// Bots socialize too, and their Social score decides how much: high-social bots talk to more people
+// Bots socialize too, and their Likability decides how much: high-social bots talk to more people
 // (raising those relationships) and work harder to turn their friends against their targets.
 // `traits` (player mode): how much more or less than usual each bot chats and schemes (its personality).
 export function botSocialTime(

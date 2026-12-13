@@ -1,5 +1,5 @@
 import { GameState, MutableGameState, nonEvictedHouseguests } from "../../model/gameState";
-import { Episode, Houseguest, getSocial, DEFAULT_STAT, MAX_STAT } from "../../model";
+import { Episode, Houseguest, getSocial, DEFAULT_STAT, MAX_STAT, Gender, sameGenderPull } from "../../model";
 import { EpisodeType, Split } from "./episodes";
 import { angleBetween, rng } from "../../utils";
 import { EpisodeLog } from "../../model/logging/episodelog";
@@ -20,7 +20,7 @@ function socialBonus(a: { social?: number }, b: { social?: number }): number {
 
 export function firstImpressionsMap(
     hgs: number,
-    profiles: { social?: number }[] = []
+    profiles: { social?: number; gender?: Gender }[] = []
 ): { [id: number]: { [id: number]: number } } {
     const sin = Math.sin;
     const cos = Math.cos;
@@ -47,7 +47,7 @@ export function firstImpressionsMap(
             // creates a bunch of mutual relationships based on points on (or inside) a sphere
             let impression = 1 - (2 * angleBetween(compatibilityMap[i], compatibilityMap[j])) / Math.PI;
             if (profiles[i] && profiles[j]) {
-                impression = Math.max(-1, Math.min(1, impression + socialBonus(profiles[i], profiles[j])));
+                impression = Math.max(-1, Math.min(1, impression + socialBonus(profiles[i], profiles[j]) + sameGenderPull(profiles[i], profiles[j])));
             }
             map[i][j] = impression;
             map[j][i] = impression;
@@ -63,7 +63,7 @@ export interface CastOptionsOverride {
     currentTribes?: { [id: number]: Tribe };
 }
 
-// `blankSlate`: nobody knows anybody yet, so every relationship starts at zero (player mode: they're all forged
+// `blankSlate`: nobody knows anybody yet, so every relationship starts at zero (bar the same-gender pull) (player mode: they're all forged
 // in the game). The impressions are still rolled, so the rest of the season's randomness stays the same.
 function firstImpressions(houseguests: Houseguest[], override?: CastOptionsOverride, blankSlate: boolean = false) {
     const custom = override ? override.relationships : cast$.value.options?.relationships;
@@ -73,7 +73,8 @@ function firstImpressions(houseguests: Houseguest[], override?: CastOptionsOverr
             // custom relationships win; any pair they don't cover (e.g. a player who joined under their own name)
             // gets a normal first impression
             const customValue = custom && custom[i] ? custom[i][j] : undefined;
-            const value = blankSlate ? 0 : customValue !== undefined ? customValue : generated[i][j];
+            // (a blank slate still has the small pull between two of the same gender)
+            const value = blankSlate ? sameGenderPull(houseguests[i], houseguests[j]) : customValue !== undefined ? customValue : generated[i][j];
             houseguests[i].relationships[houseguests[j].id] = value;
             houseguests[j].relationships[houseguests[i].id] = value;
         }

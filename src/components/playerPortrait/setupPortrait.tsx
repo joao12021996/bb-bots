@@ -1,7 +1,7 @@
 import React from "react";
 import styled from "styled-components";
 import { selectedColor } from "./houseguestPortraitController";
-import { clampStat, MAX_STAT, MIN_STAT } from "../../model/playerProfile";
+import { clampStat, Gender, GENDERS, MAX_STAT, MIN_STAT, STAT_INFO, Stats, statValue } from "../../model/playerProfile";
 import { PERSONALITIES, PERSONALITY_IDS } from "../../playerMode/social/personality";
 
 const EditPortrait = styled.div`
@@ -103,9 +103,10 @@ interface SetupPortraitProps {
     onRename: () => void;
     onClick: () => void;
     selected: boolean;
-    social: number;
-    comp: number;
-    onStatChange: (stat: "social" | "comp", value: number) => void;
+    stats: Stats;
+    onStatChange: (stat: keyof Stats, value: number) => void;
+    gender?: Gender;
+    onGenderChange: (gender: Gender | undefined) => void;
     // when they're a bot in a season you play: who they are (left out: a surprise, as usual)
     personality?: string;
     onPersonalityChange?: (personality: string | undefined) => void;
@@ -159,18 +160,29 @@ export class SetupPortrait extends React.Component<SetupPortraitProps, SetupPort
                     <img src={this.props.imageUrl} style={{ width: 100, height: 100 }} alt="" />
                     <br />
                     <p>{this.state.name}</p>
-                    <StatField
-                        label="Social"
-                        title={`Social (${MIN_STAT}-${MAX_STAT}): higher means other houseguests like them more`}
-                        value={this.props.social}
-                        onChange={(n) => this.props.onStatChange("social", n)}
-                    />
-                    <StatField
-                        label="Comp"
-                        title={`Comp (${MIN_STAT}-${MAX_STAT}): higher means they win more competitions`}
-                        value={this.props.comp}
-                        onChange={(n) => this.props.onStatChange("comp", n)}
-                    />
+                    <PersonalitySelect
+                        aria-label={`Gender of ${this.state.name}`}
+                        title="Gender: houseguests get on a little better with their own"
+                        value={this.props.gender || ""}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={(event) => this.props.onGenderChange((event.target.value as Gender) || undefined)}
+                    >
+                        <option value="">Gender: not set</option>
+                        {GENDERS.map((g) => (
+                            <option key={g.id} value={g.id}>
+                                {g.emoji} {g.label}
+                            </option>
+                        ))}
+                    </PersonalitySelect>
+                    {STAT_INFO.map((info) => (
+                        <StatField
+                            key={info.key}
+                            label={`${info.emoji} ${info.label}`}
+                            title={`${info.label} (${MIN_STAT}-${MAX_STAT}): higher means ${info.about}`}
+                            value={statValue(this.props.stats, info.key)}
+                            onChange={(n) => this.props.onStatChange(info.key, n)}
+                        />
+                    ))}
                     {this.props.onPersonalityChange && (
                         <PersonalitySelect
                             aria-label={`Personality of ${this.state.name}`}
