@@ -337,8 +337,9 @@ export abstract class ControllerComps extends ControllerCore {
                 comp,
                 participants,
                 results,
-                spectating: !this.sealed(),
+                spectating: !this.blindComp(),
                 sealed: this.sealed(),
+                ...(this.secretVeto() ? { secretField: true } : {}),
                 tiedIds: tie ? tiedIds : undefined,
                 onDone: () => (tie ? this.settleTie(title, comp, tiedIds, seed, results, done) : done(tiedIds[0])),
             });
@@ -361,12 +362,14 @@ export abstract class ControllerComps extends ControllerCore {
                 participants,
                 results,
                 sealed: this.sealed(),
+                ...(this.secretVeto() ? { secretField: true } : {}),
                 tiedIds: tiebreak ? tiedIds : undefined,
                 onDone: tiebreak ? () => this.settleTie(title, comp, tiedIds, seed, results, done) : () => done(tiedIds[0]),
             });
         };
         // a secret Head of Household comp: you play blind (nobody else's score) and there are no deals on the wall
-        const blind = this.sealed();
+        // a secret week's Veto: the same, and who else is playing isn't shown either
+        const blind = this.blindComp();
         const deals = (player: Houseguest) =>
             role === "hoh" && comp.kind === "endurance" && !blind ? this.wallDeals(player, bots, seed) : undefined;
         const dealPrompt = (d: EnduranceDeals | undefined) =>
@@ -382,7 +385,7 @@ export abstract class ControllerComps extends ControllerCore {
                 : {};
         if (this.net) {
             // online: everyone in it plays at the same time, and sees the others' scores come in
-            const sealed = this.sealed();
+            const sealed = this.blindComp();
             const humanIds = humans.map((p) => p.id);
             this.gather<CompResult>(
                 `comp:${seed}`,
@@ -402,6 +405,7 @@ export abstract class ControllerComps extends ControllerCore {
                         participants,
                         playerId: player.id,
                         seed,
+                        ...(this.secretVeto() ? { secretField: true } : {}),
                         opponents: blind ? [] : bots.map((r) => ({ hg: byId(r.id), score: r.score, answers: r.answers, picks: r.picks })),
                         // the dice comps: the bots play alongside, seeing this player's rounds as they come in
                         rebot:
@@ -441,7 +445,8 @@ export abstract class ControllerComps extends ControllerCore {
                     const score = sofar && sofar.score !== null ? sofar.score : sim.score;
                     return { id: player.id, score, answers: sofar && sofar.score !== null ? undefined : sim.answers, picks: sofar && sofar.score !== null ? undefined : sim.picks };
                 },
-                sealed ? undefined : { comp, seed, participants, bots, humanIds }
+                sealed ? undefined : { comp, seed, participants, bots, humanIds },
+                this.secretVeto()
             );
             return;
         }
@@ -484,6 +489,7 @@ export abstract class ControllerComps extends ControllerCore {
                     participants,
                     playerId: player.id,
                     seed,
+                    ...(this.secretVeto() ? { secretField: true } : {}),
                     opponents,
                     rebot,
                     moreToPlay: i + 1 < humans.length,
@@ -734,6 +740,8 @@ export abstract class ControllerComps extends ControllerCore {
             if (this.state.week.fast) return pickQuickComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.compLimits(competitors)).id;
             if (hoh && this.wallTime()) return HoldTheWallComp.id;
             if (hoh && this.useKnockout(competitors)) return KNOCKOUT_ID;
+            // played face to face: never in a secret week's Veto, where who's playing is a secret
+            if (this.secretVeto()) return pickWeeklyComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.compLimits(competitors)).id;
             if (this.useTaintedWine(competitors)) return TAINTED_WINE_ID;
             if (this.useMemoryDuel(competitors)) return MEMORY_DUEL_ID;
             return pickWeeklyComp(this.state.gameState, this.compHistory, this.state.usedComps, this.rules.kinds, this.compLimits(competitors)).id;
@@ -1149,7 +1157,7 @@ export abstract class ControllerComps extends ControllerCore {
         if (round > rounds) return this.tiebreak(title, tiedIds, seed, done);
         const sdSeed = hashcode(`${seed}:sudden:${round}`);
         const tied = tiedIds.map((id) => this.player(id));
-        const sealed = this.sealed();
+        const sealed = this.blindComp();
         // who the round's screens show as playing: the tied, or (in secret) everyone who played the comp
         const lineup = sealed ? fieldIds.map((id) => this.player(id)) : tied;
         const ctx = (playerId?: number) => ({ seed: sdSeed, gameState: this.gameState, history: this.compHistory, participants: lineup, playerId, level });
@@ -1229,7 +1237,7 @@ export abstract class ControllerComps extends ControllerCore {
         const hides: VetoHide[] = tied.filter((hg) => !this.isHuman(hg)).map((hg) => ({ id: hg.id, spot: botSpot(hg) }));
         const humans = this.playingHumans(tied);
         // a secret Head of Household week: who's tied stays a secret (see suddenDeath)
-        const sealed = this.sealed();
+        const sealed = this.blindComp();
         this.gather<number>(
             `hide:${seed}:${round}`,
             humans,

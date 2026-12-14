@@ -1108,6 +1108,17 @@ export abstract class ControllerCore {
         return !!this.state.week.secretHoh && this.state.step === Step.Hoh && !this.watching;
     }
 
+    // A secret Head of Household week's Veto, for anyone playing: who's playing in it stays a secret (the HoH may
+    // be), and only the winner is announced.
+    protected secretVeto(): boolean {
+        return this.secretWeek() && this.state.step === Step.Veto;
+    }
+
+    // Who else is in a comp isn't shown: a secret Head of Household comp, or a secret week's Veto.
+    protected blindComp(): boolean {
+        return this.sealed() || this.secretVeto();
+    }
+
     // A secret Head of Household week, for anyone playing (watching bots, it's all shown): the HoH's own decisions
     // don't say who's deciding, and the Veto draw is done in secret.
     protected secretWeek(): boolean {

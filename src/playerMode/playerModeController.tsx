@@ -988,9 +988,9 @@ export class PlayerModeController extends ControllerHouse {
     // who isn't. Bots pick friends and allies who win comps; players choose on their own screen. The box is shuffled
     // from the season's seed and players' picks are saved, so a reload draws the same names.
     // A secret Head of Household week: the draw is done in secret, since the HoH pulling names out of the box (and
-    // playing) would give them away. Nobody sees who drew whom or who picked whom: only who's playing, in an order
-    // that says nothing (the nominees, then everyone else by name), and online, a houseguest's choice doesn't say
-    // who's choosing.
+    // playing) would give them away. Nobody sees who drew whom, who picked whom, or who's playing: a player only
+    // learns whether they are, and only the winner is announced (see secretVeto). Online, a houseguest's choice
+    // doesn't say who's choosing.
     protected vetoDraw(hoh: Houseguest, noms: Houseguest[], done: (ids: number[]) => void): void {
         const s = this.state;
         const gs = s.gameState;
@@ -1042,9 +1042,14 @@ export class PlayerModeController extends ControllerHouse {
             }
             const shown = events;
             events = [];
-            const playing = secret ? neutral(selected) : selected;
-            const lines = secret ? [`🕶️ The names were drawn in secret, like everything else about the ${HOH} this week.`] : shown.map((e) => drawLine(e, hoh.id, name));
-            if (last) lines.push(`🏅 Playing for the Veto: ${playing.map(name).join(", ")}.`);
+            const playing = secret ? [] : selected;
+            const lines = secret
+                ? [
+                      `🕶️ The names were drawn in secret, like everything else about the ${HOH} this week.`,
+                      "Who's playing for the Veto stays a secret too: only the winner will be announced.",
+                  ]
+                : shown.map((e) => drawLine(e, hoh.id, name));
+            if (last && !secret) lines.push(`🏅 Playing for the Veto: ${playing.map(name).join(", ")}.`);
             this.show({
                 kind: "knockout",
                 title: "Power of Veto Competition",
@@ -1053,7 +1058,7 @@ export class PlayerModeController extends ControllerHouse {
                 lines,
                 remaining: playing.map((id) => this.player(id)),
                 out: [],
-                captions: captions(),
+                captions: secret ? {} : captions(),
                 draw: secret ? undefined : { hohId: hoh.id, events: shown, newIds: newIds(shown) },
                 onDone: () => {
                     this.lock(key, true);
@@ -1065,7 +1070,13 @@ export class PlayerModeController extends ControllerHouse {
             // being picked to play is a favour
             this.mutate((g) => picks.forEach((p) => shiftRelationship(g, p.pickedId, p.chooserId, 0.04)));
             const playing = secret ? neutral(selected) : [...selected];
-            this.feedPush(`🎲 Playing for the Veto: ${playing.map(name).join(", ")}.`);
+            if (secret) {
+                this.feedPush("🎲 The Veto players were drawn in secret.");
+                // each player learns whether they're in it, and nothing more
+                s.humanIds.forEach((id) =>
+                    this.tell([id], playing.includes(id) ? "🎲 You're playing for the Veto. Keep it to yourself." : "🎲 You're not playing for the Veto this week.")
+                );
+            } else this.feedPush(`🎲 Playing for the Veto: ${playing.map(name).join(", ")}.`);
             board(() => done(playing), `vetoDraw:${seed}:end`, true);
         };
         const pull = (): void => {
@@ -1152,7 +1163,9 @@ export class PlayerModeController extends ControllerHouse {
                     <div className="bbb-veto-winner-name">{pov.name}</div>
                     <p>{what}</p>
                     {you && <p>It's your call at the Veto Ceremony.</p>}
-                    {others.length > 0 && <p className="bbb-veto-winner-others">Also played: {listNames(others.map((p) => p.name))}</p>}
+                    {others.length > 0 && !this.secretWeek() && (
+                        <p className="bbb-veto-winner-others">Also played: {listNames(others.map((p) => p.name))}</p>
+                    )}
                     <NextEpisodeButton />
                 </div>
             ),

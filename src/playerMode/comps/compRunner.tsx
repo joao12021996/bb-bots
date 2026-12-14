@@ -83,6 +83,7 @@ interface CompPlayProps {
     autoSubmit?: boolean;
     // a tie for first: one round of the comp (a fresh one), and its score is the round's (see SuddenDeath)
     suddenDeath?: SuddenDeath;
+    secretField?: boolean; // a secret week's Veto: who else is playing isn't shown
 }
 
 // Another player's score in a comp everyone's playing at the same time.
@@ -345,10 +346,11 @@ export function CompPlay(props: CompPlayProps) {
             <Panel>
                 {header}
                 <Grid>
-                    {(sd && sd.secret ? [props.player] : props.participants).map((hg) => (
+                    {((sd && sd.secret) || props.secretField ? [props.player] : props.participants).map((hg) => (
                         <Face key={hg.id} hg={hg} selected={hg.id === props.player.id} small />
                     ))}
                 </Grid>
+                {props.secretField && <Subtle>🕶️ Who else is playing stays a secret this week. Only the winner will be announced.</Subtle>}
                 <p className="bbb-rules">{props.comp.rules}</p>
                 <Subtle>
                     {props.comp.hideTimer
@@ -460,12 +462,14 @@ interface CompResultsProps {
     tiedIds?: number[]; // tied for first, with a player among them: a tiebreaker question decides the winner
     spectating?: boolean; // nobody watching is in it: reveal the standings from last place up
     sealed?: boolean; // a secret Head of Household week: nobody sees who won
+    secretField?: boolean; // a secret week's Veto: only the winner is shown, not who else played
     onDone: (winnerId: number) => void;
 }
 
 // The leaderboard everyone sees after all players have taken their turn.
 export function CompResults(props: CompResultsProps) {
     if (props.sealed) return <Sealed {...props} />;
+    if (props.secretField) return <SecretField {...props} />;
     return props.spectating ? <Spectate {...props} /> : <Standings {...props} />;
 }
 
@@ -492,6 +496,46 @@ function Sealed(props: CompResultsProps) {
             </div>
             {mine && <Subtle>Your result: {props.comp.format(mine.score)}</Subtle>}
             {yours && <Subtle>🤫 You won. Nobody else knows.</Subtle>}
+            <BigButton onClick={() => props.onDone(top.id)}>Continue</BigButton>
+        </Panel>
+    );
+}
+
+// A secret week's Veto: the winner, and nobody else. A tie is settled in private, and its winner announced after.
+function SecretField(props: CompResultsProps) {
+    const ranked = rankResults(props.results, props.humanIds);
+    const top = ranked[0];
+    const tied = props.tiedIds && props.tiedIds.length > 1;
+    const winner = !tied && top ? props.participants.find((hg) => hg.id === top.id) : undefined;
+    // only a lone player's own: on a shared device, another player's would say they played
+    const mine = props.humanIds.length === 1 ? props.results.filter((r) => r.id === props.humanIds[0]) : [];
+    return (
+        <Panel>
+            <div className="bbb-comp-header">
+                <div className="bbb-comp-emoji">{props.comp.emoji}</div>
+                <Title>{props.comp.name}</Title>
+                <Subtle>{props.title}</Subtle>
+            </div>
+            <div className="bbb-winner">
+                {winner ? (
+                    <>
+                        <img src={winner.imageURL} alt={winner.name} />
+                        <div>
+                            <div className="bbb-winner-label">🏆 Winner</div>
+                            <div className="bbb-winner-name">{winner.name}</div>
+                        </div>
+                    </>
+                ) : (
+                    <div>
+                        <div className="bbb-winner-label">🕶️ A tie for first</div>
+                        <div className="bbb-winner-name">A tiebreaker decides it, in private</div>
+                    </div>
+                )}
+            </div>
+            <Subtle>🕶️ Who else played stays a secret.</Subtle>
+            {mine.map((r) => (
+                <Subtle key={r.id}>Your result: {props.comp.format(r.score)}</Subtle>
+            ))}
             <BigButton onClick={() => props.onDone(top.id)}>Continue</BigButton>
         </Panel>
     );

@@ -56,7 +56,7 @@ import { deserialize, serialize } from "./save/serialize";
 import { prepareNextWeek } from "../components/episode/episodeFactory";
 import { BigBrotherVanilla } from "../components/episode/bigBrotherEpisode";
 import { Season } from "../model/season";
-import { ALL_COMPS, pickWeeklyComp, wallWeek, WEEKLY_COMPS } from "./comps";
+import { ALL_COMPS, compById, pickWeeklyComp, wallWeek, WEEKLY_COMPS } from "./comps";
 import { opponentCorrectAfter } from "./comps/compUi";
 import { rankResults } from "./comps/compRunner";
 import { answer, cast, newGame, Strategy } from "./testing";
@@ -4026,7 +4026,6 @@ describe("secret powers", () => {
             controller.state.week.secretHoh = true;
             controller.state.week.hohId = 3;
             controller.state.week.nomineeIds = [0, 2]; // the player's on the block: their name may come out of the box
-            const hohName = controller.player(3).name;
             let drawn: number[] | null = null;
             c.vetoDraw(controller.player(3), [controller.player(0), controller.player(2)], (ids: number[]) => (drawn = ids));
             const boards: Extract<Prompt, { kind: "knockout" }>[] = [];
@@ -4043,21 +4042,53 @@ describe("secret powers", () => {
                 } else throw new Error(`unexpected ${p.kind}`);
             }
             expect(drawn).not.toBeNull();
-            // one board, at the end: who's playing, the nominees first, then by name
+            // one board, at the end, and it says nothing about who's playing
             expect(boards.length).toBe(1);
             const board = boards[0];
             expect(board.draw).toBeUndefined();
-            expect(board.lines.join(" ")).not.toMatch(/pulled out|picked/);
-            expect(board.lines.join(" ")).not.toContain(hohName + " pulled");
-            expect(Object.values(board.captions || {})).not.toContain("👑 HoH");
-            expect(board.captions![3]).toBe("🏅 playing");
-            const ids = board.remaining.map((h) => h.id);
+            expect(board.lines.join(" ")).not.toMatch(/pulled out|picked|Playing for the Veto:/);
+            expect(board.lines.join(" ")).toMatch(/only the winner will be announced/);
+            expect(board.remaining).toEqual([]);
+            expect(board.captions).toEqual({});
+            // what's played in: the nominees first, then by name (never the HoH first)
+            const ids = drawn!;
             expect(ids.slice(0, 2)).toEqual([0, 2]);
             const rest = ids.slice(2).map((id) => controller.player(id).name);
             expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
-            expect(drawn).toEqual(ids);
+            // the house is only told the draw was secret
+            expect((controller.state.feed || []).map((l) => l.text).join(" ")).not.toMatch(/Playing for the Veto/);
         }
         expect(choices).toBeGreaterThan(0);
+    });
+
+    it("a secret HoH week's Veto: who else is playing isn't shown, only who won", () => {
+        const { controller, prompt } = withPowers([0]);
+        const c = controller as any;
+        controller.state.week.secretHoh = true;
+        controller.state.step = Step.Veto;
+        let winner: number | undefined;
+        const players = [0, 1, 2, 3].map((id) => controller.player(id));
+        c.runComp("Power of Veto Competition", compById("word-scramble"), players, (id: number) => (winner = id), "veto");
+        let p = prompt();
+        if (p.kind === "handoff") {
+            p.next();
+            p = prompt();
+        }
+        expect(p.kind).toBe("compPlay");
+        const play = p as Extract<Prompt, { kind: "compPlay" }>;
+        expect(play.secretField).toBe(true);
+        expect(play.opponents).toEqual([]);
+        play.onScore(0);
+        const results = prompt() as Extract<Prompt, { kind: "compResults" }>;
+        expect(results.kind).toBe("compResults");
+        expect(results.secretField).toBe(true);
+        expect(results.spectating).toBeFalsy();
+        expect(results.sealed).toBeFalsy();
+        // never a face-to-face comp, where you'd see who you're up against
+        c.useTaintedWine = () => true;
+        c.useMemoryDuel = () => true;
+        expect(["tainted-wine", "memory-duel"]).not.toContain(c.pickComp(players, false));
+        void winner;
     });
 
     it("a secret HoH week: online, nobody's shown that the HoH is the one deciding the nominations", () => {

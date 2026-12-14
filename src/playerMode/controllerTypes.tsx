@@ -279,6 +279,7 @@ export type Prompt =
           forfeitScore?: number;
           // a tie for first: one round, scored on its own (see SuddenDeath)
           suddenDeath?: SuddenDeath;
+          secretField?: boolean; // a secret week's Veto: who else is playing isn't shown
           onScore: (score: number, answers?: boolean[], picks?: (number | string)[]) => void;
           onStart?: () => void;
           onSkip?: () => void; // skip the comp: a bot plays it for them, at their own comp skill
@@ -342,6 +343,7 @@ export type Prompt =
           tiedIds?: number[]; // a tie for first that the tiebreaker (Hide the Veto) will settle
           spectating?: boolean; // no players in it: the players watch the results come in
           sealed?: boolean; // a secret Head of Household week: the winner stays a secret
+          secretField?: boolean; // a secret week's Veto: only the winner is shown, not who else played
           onDone: (winnerId: number) => void;
       }
     | {

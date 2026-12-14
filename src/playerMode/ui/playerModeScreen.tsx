@@ -471,6 +471,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         live={prompt.live ? controller.liveScores(prompt.seed, prompt.live.humanIds) : undefined}
                         forfeitScore={prompt.forfeitScore}
                         suddenDeath={prompt.suddenDeath}
+                        secretField={prompt.secretField}
                         autoSubmit={!!session && !!prompt.live}
                     />
                 );
@@ -487,6 +488,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                         results={prompt.results}
                         tiedIds={prompt.tiedIds}
                         sealed={prompt.sealed}
+                        secretField={prompt.secretField}
                         spectating={prompt.spectating}
                         onDone={prompt.onDone}
                     />
