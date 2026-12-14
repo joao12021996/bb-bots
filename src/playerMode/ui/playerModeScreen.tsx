@@ -375,7 +375,9 @@ export class PlayerModeScreen extends React.Component<Props, State> {
         const chrome = waiting ? "waiting" : prompt.kind;
         let body: JSX.Element;
         // online: everyone watches a Memory Duel's board, not a waiting screen
-        if (waiting && prompt.kind === "memoryDuel") body = <MemoryDuelBoard key={key} {...prompt} watching onFlip={undefined} />;
+        // a Memory Duel's board stays up for the whole duel (one card at a time, it'd otherwise flash up afresh)
+        const duelKey = prompt.kind === "memoryDuel" ? `duel:${prompt.note || ""}:${prompt.deck.join("")}` : key;
+        if (waiting && prompt.kind === "memoryDuel") body = <MemoryDuelBoard key={duelKey} {...prompt} watching onFlip={undefined} />;
         else if (waiting) body = <WaitingFor session={session!} controller={controller} prompt={prompt} />;
         else switch (prompt.kind) {
             case "waiting":
@@ -506,7 +508,7 @@ export class PlayerModeScreen extends React.Component<Props, State> {
                 );
                 break;
             case "memoryDuel":
-                body = <MemoryDuelBoard key={key} {...prompt} />;
+                body = <MemoryDuelBoard key={duelKey} {...prompt} />;
                 break;
             case "hideTiebreak":
                 body = (

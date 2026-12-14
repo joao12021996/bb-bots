@@ -21,9 +21,13 @@ function clamp(n: number, lo: number, hi: number): number {
 // view of the target that counts: two houseguests can see the same player's game very differently.
 export function reasonFit(listener: Houseguest, target: Houseguest, pitcher: Houseguest, reason: PitchReason): number {
     switch (reason) {
-        case "comps":
-            // comp wins count for more than reputation
-            return clamp((perceivedComp(listener, target) + 1.5 * (target.hohWins + target.povWins) - 5.5) / 4.5, -1, 1);
+        case "comps": {
+            // comp wins count for more than reputation, and with few wins it's only a hunch: someone who looks
+            // strong but hasn't won a thing (day 1) is no proven threat
+            const wins = titlesWon(target);
+            const fit = clamp((perceivedComp(listener, target) + 1.5 * wins - 5.5) / 4.5, -1, 1);
+            return Math.min(fit, wins === 0 ? 0.25 : wins === 1 ? 0.5 : 1);
+        }
         case "social":
             return clamp((perceivedSocial(listener, target) - 5.5) / 4.5, -1, 1);
         case "relationship":
@@ -47,11 +51,22 @@ export function bestReason(listener: Houseguest, target: Houseguest, pitcher: Ho
     );
 }
 
-// What the pitcher says.
-export function reasonLine(reason: PitchReason | undefined, target: string): string {
+// HoH and Veto wins.
+export function titlesWon(hg: Houseguest): number {
+    return hg.hohWins + hg.povWins;
+}
+
+// A comp beast: three wins or more. Fewer, and the pitch says what they've actually done.
+export const COMP_BEAST_WINS = 3;
+
+// What the pitcher says (`wins`: the target's HoH and Veto wins).
+export function reasonLine(reason: PitchReason | undefined, target: string, wins: number): string {
     switch (reason) {
         case "comps":
-            return `${target} is a comp beast. If nobody takes the shot now, ${target} wins their way to the end.`;
+            if (wins === 0) return `${target} looks like they'd be tough in comps. Better to get them out before they start winning.`;
+            if (wins === 1) return `${target} has already won a comp. Give them the chance and they'll win more.`;
+            if (wins < COMP_BEAST_WINS) return `${target} has won ${wins} comps already. Every week we wait, they're harder to stop.`;
+            return `${target} is a comp beast, ${wins} wins already. If nobody takes the shot now, ${target} wins their way to the end.`;
         case "social":
             return `Everybody loves ${target}. Nobody beats ${target} in the final 2.`;
         case "relationship":
@@ -63,9 +78,10 @@ export function reasonLine(reason: PitchReason | undefined, target: string): str
     }
 }
 
-export function convincedText(reason: PitchReason | undefined, listener: string, target: string): string {
+export function convincedText(reason: PitchReason | undefined, listener: string, target: string, wins: number): string {
     switch (reason) {
         case "comps":
+            if (wins < 2) return `${listener} agrees: better to get ${target} out before they start winning comps.`;
             return `${listener} agrees: ${target} is too good at comps to keep around.`;
         case "social":
             return `${listener} agrees: ${target}'s social game is a problem.`;

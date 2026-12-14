@@ -2,7 +2,7 @@ import React from "react";
 import { Houseguest, nonEvictedHouseguests } from "../../model";
 import { PlayerModeController } from "../playerModeController";
 import { HohVisitor, RoomOutcome, VisitPitch } from "../social/hohRoom";
-import { PITCH_REASONS, reasonLine } from "../social/pitch";
+import { titlesWon, PITCH_REASONS, reasonLine } from "../social/pitch";
 import { BigButton, Face, Grid, Panel, Subtle, Title, whenDone } from "./common";
 
 interface HohRoomProps {
@@ -57,7 +57,7 @@ function visitorPitch(
         };
     const target = controller.player(v.targetId).name;
     return {
-        line: `If I were you, I'd put ${target} on the block. ${reasonLine(v.reason, target)}`,
+        line: `If I were you, I'd put ${target} on the block. ${reasonLine(v.reason, target, titlesWon(controller.player(v.targetId)))}`,
         yes: `🎯 ${target} is going up`,
         no: "I'll think about it",
     };

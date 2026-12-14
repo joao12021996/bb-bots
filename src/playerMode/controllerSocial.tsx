@@ -62,7 +62,7 @@ import {
     reputationLabel,
 } from "./social/promises";
 import { Standing, WeekReview } from "./ui/weekReview";
-import { reasonLine } from "./social/pitch";
+import { reasonLine, titlesWon } from "./social/pitch";
 import { feelingReply, mentionsIn, opinionReply, readMessage, Reply, TALK_MAX_LENGTH, TALKS_MIN, talkLine, talkPatience, TalkLine } from "./social/botTalk";
 import {
     acceptFinal2,
@@ -755,7 +755,7 @@ export abstract class ControllerSocial extends ControllerComps {
             case "pitch": {
                 const target = this.player(approach.targetId).name;
                 return `${this.say(from, "pitch", `pitch:${approach.targetId}`)} We need to get ${target} out of here.${
-                    approach.reason ? ` ${reasonLine(approach.reason, target)}` : ""
+                    approach.reason ? ` ${reasonLine(approach.reason, target, titlesWon(this.player(approach.targetId)))}` : ""
                 }`;
             }
             case "final2":

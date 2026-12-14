@@ -2,7 +2,7 @@ import { getById, getSocial, Houseguest, MutableGameState, nonEvictedHouseguests
 import { rng } from "../../utils";
 import { shiftRelationship, socialFactor } from "./relationships";
 import { alliesOf, AllianceBook } from "./alliances";
-import { bestReason, convincedText, PitchReason, reasonBonus, reasonFit, unconvincedText } from "./pitch";
+import { bestReason, titlesWon, convincedText, PitchReason, reasonBonus, reasonFit, unconvincedText } from "./pitch";
 
 // HoH room one-on-ones: before nominations, houseguests come up to the HoH room one by one to plead for
 // safety, pitch a nominee, or offer a deal. Nobody has to come. Promises made up there are remembered:
@@ -224,7 +224,7 @@ export function visitBotHoh(
             shiftRelationship(gs, hoh.id, target.id, -0.1 * sf);
             room.targets.push({ fromId: humanId, targetId: target.id });
             return {
-                text: `${convincedText(pitch.reason, hoh.name, target.name)} ${target.name} might be going up.`,
+                text: `${convincedText(pitch.reason, hoh.name, target.name, titlesWon(target))} ${target.name} might be going up.`,
                 good: true,
             };
         }

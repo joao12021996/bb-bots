@@ -11,7 +11,7 @@ import { cartoonCast, cartoonURL, statRoll, decodeLook, encodeLook, lookDistance
 import { botSocialTime, performSocialAction, SocialMemory } from "./social/socialActions";
 import { Alliance, allianceVote, betray, leaveAlliance, botNominate, createAlliance, emptyBook, holdMeeting, overhearMeeting } from "./social/alliances";
 import { openHohRoom, pComesUp, visitBotHoh } from "./social/hohRoom";
-import { bestReason, reasonFit } from "./social/pitch";
+import { bestReason, reasonFit, reasonLine } from "./social/pitch";
 import { botPawnTalk, NOMINATION_HIT, nominationHit, settlePawnTalk, tellPawn } from "./social/pawnTalk";
 import { answerBrokenPromise, botBrokenAccusation, botBrokenReply, evictionSpeech, makePromise, nominationSpeech, vetoSpeech } from "./social/speeches";
 import { botGuess, closestGuesses, makeTiebreaker } from "./comps/tiebreaker";
@@ -1192,6 +1192,22 @@ describe("pitch reasons", () => {
         listener.relationships[2] = -0.9;
         expect(bestReason(listener, target, pitcher)).toBe("relationship");
         expect(reasonFit(listener, target, pitcher, "comps")).toBeLessThan(0);
+    });
+
+    it("nobody's called a comp beast before winning a few comps", () => {
+        const gs = house();
+        const [listener, target, pitcher] = [0, 2, 1].map((id) => getById(gs, id));
+        target.comp = 10; // looks the part, on day 1
+        expect(reasonFit(listener, target, pitcher, "comps")).toBeLessThanOrEqual(0.25);
+        expect(reasonLine("comps", "Cleo", 0)).not.toMatch(/comp beast/);
+        expect(reasonLine("comps", "Cleo", 0)).toMatch(/before they start winning/);
+        expect(reasonLine("comps", "Cleo", 1)).toMatch(/already won a comp/);
+        expect(reasonLine("comps", "Cleo", 1)).not.toMatch(/comp beast/);
+        expect(reasonLine("comps", "Cleo", 2)).toMatch(/won 2 comps/);
+        expect(reasonLine("comps", "Cleo", 3)).toMatch(/comp beast, 3 wins/);
+        target.hohWins = 2;
+        target.povWins = 1;
+        expect(reasonFit(listener, target, pitcher, "comps")).toBeGreaterThan(0.5);
     });
 });
 

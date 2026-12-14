@@ -5,7 +5,7 @@ import { hasFinal2 } from "../social/promises";
 import { AllianceCount, HouseEventCard, JuryWatch, Overheard, OverheardTalk, OwnDiaryCard, PowerCard, PromiseList, ThreatMeter, VoteCount } from "./dealsPanel";
 import { Approach, SocialAction, SocialOutcome } from "../social/socialActions";
 import { suggestAllianceName } from "../social/alliances";
-import { reasonLine } from "../social/pitch";
+import { titlesWon, reasonLine } from "../social/pitch";
 import { BigButton, Face, Grid, Panel, Subtle, Title, whenDone } from "./common";
 import { POWERS } from "../social/powers";
 import { HOH } from "../terms";
@@ -77,7 +77,7 @@ function ApproachCard(props: {
             <>
                 <b>{from.name}</b> pulled you aside: "{controller.say(from.id, "pitch", `pitch:${target.id}`)} We need to get{" "}
                 <b>{target.name}</b> out of here.
-                {approach.reason ? ` ${reasonLine(approach.reason, target.name)}` : ""}"
+                {approach.reason ? ` ${reasonLine(approach.reason, target.name, titlesWon(target))}` : ""}"
             </>
         );
         buttons = (

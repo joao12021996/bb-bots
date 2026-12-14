@@ -2,7 +2,7 @@ import { getById, getSocial, MutableGameState, nonEvictedHouseguests } from "../
 import { rng } from "../../utils";
 import { setRelationship, shiftRelationship, socialFactor } from "./relationships";
 import { alliesOf, AllianceBook, randomAllianceName } from "./alliances";
-import { bestReason, convincedText, PitchReason, reasonBonus, reasonFit, unconvincedText } from "./pitch";
+import { bestReason, titlesWon, convincedText, PitchReason, reasonBonus, reasonFit, unconvincedText } from "./pitch";
 import { allied } from "./promises";
 
 export { setRelationship, shiftRelationship, socialFactor };
@@ -119,7 +119,7 @@ export function performSocialAction(
     );
     if (rand() < pConvince) {
         shiftRelationship(gs, bot.id, target.id, -0.15 * sf);
-        return { text: convincedText(action.reason, bot.name, target.name), good: true };
+        return { text: convincedText(action.reason, bot.name, target.name, titlesWon(target)), good: true };
     }
     if (botLikesTarget > 0.4) {
         shiftRelationship(gs, humanId, bot.id, -0.1);

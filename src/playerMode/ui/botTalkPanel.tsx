@@ -5,7 +5,7 @@ import { POWER_QUESTION, TALK_MAX_LENGTH, TALK_SUGGESTIONS } from "../social/bot
 import { HOLDABLE } from "../social/powers";
 import { INTEREST_QUESTIONS, interestName } from "../social/interests";
 import { RUMOURS } from "../social/drama";
-import { PITCH_REASONS, PitchReason, reasonLine } from "../social/pitch";
+import { titlesWon, PITCH_REASONS, PitchReason, reasonLine } from "../social/pitch";
 import { hasFinal2 } from "../social/promises";
 import { SocialAction, SocialOutcome } from "../social/socialActions";
 import { HOH } from "../terms";
@@ -112,7 +112,7 @@ export function BotTalkPanel(props: {
     };
     const pitch = (targetId: number, reason: PitchReason, bus?: boolean) =>
         doAction(
-            `${bus ? `Vote out ${name(targetId)}, not me.` : `We should go after ${name(targetId)}.`} ${reasonLine(reason, name(targetId))}`,
+            `${bus ? `Vote out ${name(targetId)}, not me.` : `We should go after ${name(targetId)}.`} ${reasonLine(reason, name(targetId), titlesWon(controller.player(targetId)))}`,
             { kind: "pitch", botId, targetId, reason },
         );
     const answer = (index: number, accept: boolean, trade?: "safety" | "final2") =>

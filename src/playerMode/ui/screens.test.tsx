@@ -1079,6 +1079,22 @@ describe("player mode screens", () => {
             act(() => cards()[miss].click());
             act(() => cards()[miss].click());
             expect(flipped).toEqual([miss]);
+            c.remove();
+            // the player's own turn (they've just turned the cards over) shows both cards at once, not one again
+            const own = mount(
+                <MemoryDuelBoard
+                    title="HoH Competition"
+                    players={players}
+                    actorId={0}
+                    deck={deck}
+                    matched={{}}
+                    open={[]}
+                    scores={{ 0: 0, 1: 0 }}
+                    recent={[{ by: 0, cards: [0, miss] }]}
+                    onFlip={() => undefined}
+                />
+            );
+            expect(own.textContent).toContain(`${players[0].name} turned over ${deck[0]} and ${deck[miss]}: no match.`);
         } finally {
             jest.useRealTimers();
         }

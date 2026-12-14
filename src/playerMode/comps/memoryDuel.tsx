@@ -33,7 +33,8 @@ export interface DuelTurn {
 
 export type Matched = { [card: number]: number }; // card -> who found the pair
 
-const mix = (...ns: number[]) => ns.reduce((h, n) => (Math.imul(h ^ n, 0x5bd1e995) + 0x9e3779b9) >>> 0, 0x12345);
+const mix = (...ns: number[]) =>
+    ns.reduce((h, n) => (Math.imul(h ^ n, 0x5bd1e995) + 0x9e3779b9) >>> 0, 0x12345);
 
 // How likely a bot is to still recall a card it saw turned over `age` flips ago: a sharp bot (skill 1) keeps most of
 // the board in its head, a weak one (skill 0) only the last few cards.
@@ -47,7 +48,14 @@ export function recall(skill: number, age: number): number {
 // draw is under recall(skill, age), and once it has forgotten, it stays forgotten (until it sees the card again).
 // It also only half-remembers which spots were already tried, so a forgetful bot turns over cards again.
 // `seed`: this bot's seed for the whole duel; each flip's choice among equally good cards mixes in the flip number.
-export function botFlip(deck: string[], matched: Matched, seen: number[], open: number | null, skill: number, seed: number): number {
+export function botFlip(
+    deck: string[],
+    matched: Matched,
+    seen: number[],
+    open: number | null,
+    skill: number,
+    seed: number,
+): number {
     const known = new Map<number, string>();
     const tried = new Set<number>(); // spots it remembers were turned over, whatever they showed
     seen.forEach((card, k) => {
@@ -65,7 +73,9 @@ export function botFlip(deck: string[], matched: Matched, seen: number[], open: 
     const entries = Array.from(known.entries());
     if (open === null) {
         // a pair it remembers: take it
-        const pair = entries.find(([card, face]) => entries.some(([other, f]) => other !== card && f === face));
+        const pair = entries.find(([card, face]) =>
+            entries.some(([other, f]) => other !== card && f === face),
+        );
         return pair ? pair[0] : anyOf(unseen.length ? unseen : hidden);
     }
     // the second card: the first one's twin, if it remembers where that is
@@ -98,29 +108,55 @@ export function MemoryDuelBoard(props: {
     tied?: boolean; // the duel ended in a tie: they go again
 }) {
     const { deck, open, recent, players } = props;
-    // the replay, a card at a time: step 2t is turn t's first card, 2t + 1 both of them
-    const [step, setStep] = React.useState(0);
-    const [sent, setSent] = React.useState(false);
-    const steps = recent.length * 2;
+    // the replay, a card at a time: each turn's first card, then both. The player's own turns (they've just
+    // turned those cards over themselves) only show both, so nothing seems to go back.
+    const me = props.watching ? null : props.actorId;
+    const plan = React.useMemo(
+        () =>
+            recent.flatMap((t, i) =>
+                t.by === me || t.cards.length < 2
+                    ? [{ i, up: t.cards.length }]
+                    : [
+                          { i, up: 1 },
+                          { i, up: 2 },
+                      ],
+            ),
+        [recent, me],
+    );
+    // a new board (the next card, someone else's turns): the replay starts over, and a card can be turned again.
+    // Kept by what's on it, so the same board sent again (online) doesn't restart the replay
+    const sig = JSON.stringify([recent, open, props.actorId, props.matched, !!props.onDone]);
+    const [at, setAt] = React.useState({ sig, step: 0, sent: false });
+    const cur = at.sig === sig ? at : { sig, step: 0, sent: false };
+    const { step, sent } = cur;
+    const setStep = (n: number) => setAt({ ...cur, step: n });
+    const setSent = (v: boolean) => setAt({ ...cur, sent: v });
+    const steps = plan.length;
     React.useEffect(() => {
         if (step >= steps) return;
-        const t = setTimeout(() => setStep((r) => r + 1), step % 2 === 0 ? FIRST_CARD_MS : SECOND_CARD_MS);
+        const t = setTimeout(
+            () => setAt((x) => (x.sig === sig ? { ...x, step: x.step + 1 } : { sig, step: 1, sent: false })),
+            plan[step].up === 1 ? FIRST_CARD_MS : SECOND_CARD_MS,
+        );
         return () => clearTimeout(t);
-    }, [step, steps]);
-    const replay = Math.floor(step / 2);
+    }, [step, steps, sig, plan]);
+    const replay = step < steps ? plan[step].i : recent.length;
     const replaying = step < steps ? recent[replay] : null;
     // the cards of the turn being replayed that are face up so far
-    const upNow = replaying ? replaying.cards.slice(0, step % 2 === 0 ? 1 : 2) : [];
+    const upNow = replaying ? replaying.cards.slice(0, plan[step].up) : [];
     const pairUp = !!replaying && upNow.length === 2 && isPair(deck, replaying);
     // during the replay: the board as it was then (pairs found later aren't shown yet)
     const later = new Set(recent.slice(replay).flatMap((t) => (isPair(deck, t) ? t.cards : [])));
     const matched: Matched = {};
     Object.keys(props.matched).forEach((c) => {
-        if (!replaying || !later.has(+c) || (pairUp && replaying.cards.includes(+c))) matched[+c] = props.matched[+c];
+        if (!replaying || !later.has(+c) || (pairUp && replaying.cards.includes(+c)))
+            matched[+c] = props.matched[+c];
     });
     const scores: { [id: number]: number } = { ...props.scores };
     if (replaying)
-        recent.slice(pairUp ? replay + 1 : replay).forEach((t) => isPair(deck, t) && (scores[t.by] = (scores[t.by] || 0) - 1));
+        recent
+            .slice(pairUp ? replay + 1 : replay)
+            .forEach((t) => isPair(deck, t) && (scores[t.by] = (scores[t.by] || 0) - 1));
     const shown = new Set(replaying ? upNow : open);
     const byId = (id: number) => players.find((p) => p.id === id)!;
     const actor = byId(props.actorId);
@@ -136,14 +172,20 @@ export function MemoryDuelBoard(props: {
     let status: string;
     if (replaying)
         status = `${byId(replaying.by).name} turned over ${upNow.map((c) => deck[c]).join(" and ")}${
-            upNow.length < 2 ? (replaying.cards.length < 2 ? "." : "…") : isPair(deck, replaying) ? ": a pair!" : ": no match."
+            upNow.length < 2
+                ? replaying.cards.length < 2
+                    ? "."
+                    : "…"
+                : isPair(deck, replaying)
+                  ? ": a pair!"
+                  : ": no match."
         }`;
-    else if (over && props.tied) status = `It's a tie, ${DUEL_PAIRS / 2} pairs each! A new deck: you go again.`;
+    else if (over && props.tied)
+        status = `It's a tie, ${DUEL_PAIRS / 2} pairs each! A new deck: you go again.`;
     else if (winner) {
         const got = props.scores[winner.id] || 0;
         status = `${winner.name} wins the duel, ${got} pairs to ${DUEL_PAIRS - got}!`;
-    }
-    else if (canFlip)
+    } else if (canFlip)
         status =
             open.length === 0
                 ? `${actor.name}, your turn: turn over a card.`
@@ -162,7 +204,14 @@ export function MemoryDuelBoard(props: {
             </div>
             <div className="bbb-duel-score">
                 {players.map((p, k) => (
-                    <div key={p.id} className={`bbb-duel-player is-p${k}` + (p.id === turnId ? " is-turn" : "") + (winner && winner.id === p.id ? " is-winner" : "")}>
+                    <div
+                        key={p.id}
+                        className={
+                            `bbb-duel-player is-p${k}` +
+                            (p.id === turnId ? " is-turn" : "") +
+                            (winner && winner.id === p.id ? " is-winner" : "")
+                        }
+                    >
                         <img src={p.imageURL} alt="" />
                         <b>{p.name}</b>
                         <span className="bbb-duel-pairs">{scores[p.id] || 0}</span>
