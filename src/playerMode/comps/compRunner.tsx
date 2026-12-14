@@ -182,7 +182,7 @@ export function CompPlay(props: CompPlayProps) {
         sdOver.current = true;
         const a = answers.current.length ? [...answers.current] : undefined;
         const p = picks.current.length ? [...picks.current] : undefined;
-        const ctx = { seed: props.seed, gameState: props.gameState, history: props.history, participants: props.participants };
+        const ctx = { seed: props.seed, gameState: props.gameState, history: props.history, participants: props.participants, level: sd ? sd.level : undefined };
         const s = (a || p) && props.comp.progress ? props.comp.progress({ answers: a, picks: p }, 1, ctx) : SUDDEN_DEATH_WORST;
         setTimeout(() => onScore(s, a, p), 900);
     };
@@ -325,8 +325,15 @@ export function CompPlay(props: CompPlayProps) {
             <Subtle>{props.title}</Subtle>
             {sd && (
                 <p className="bbb-sudden-death">
-                    ⚡ <b>Sudden death, round {sd.round}</b>: one round, and the best score in it wins. Still level, and you go again
-                    (after {sd.rounds} {sd.rounds === 1 ? "round" : "rounds"}, the tiebreaker decides it).
+                    ⚡ <b>Sudden death, round {sd.round}</b>:{" "}
+                    {props.comp.suddenText ? (
+                        props.comp.suddenText(sd)
+                    ) : (
+                        <>
+                            one round, and the best score in it wins. Still level, and you go again (after {sd.rounds}{" "}
+                            {sd.rounds === 1 ? "round" : "rounds"}, the tiebreaker decides it).
+                        </>
+                    )}
                     {sd.secret && " 🕶️ You're tied for first, and who you're up against stays a secret."}
                 </p>
             )}
@@ -412,6 +419,7 @@ export function CompPlay(props: CompPlayProps) {
                         pauseClock={pauseClock}
                         recordAnswer={recordAnswer}
                         deals={props.deals}
+                        suddenDeath={sd}
                     />
                 </StageContext.Provider>
             </Panel>

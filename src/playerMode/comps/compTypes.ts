@@ -22,6 +22,7 @@ export interface SimContext {
     history: WeekRecord[];
     participants: Houseguest[];
     playerId?: number; // whose turn this is (a comp where each houseguest gets their own luck, like Lucky Dice)
+    level?: number; // sudden death: where the tie stands (see SuddenDeath.level)
 }
 
 // A bot in a comp: who, how well it plays (0 to 1), and its own randomness.
@@ -64,6 +65,7 @@ export interface CompProps {
     // `correct` left out: a round with no right or wrong (Lucky Dice), where only the pick counts
     recordAnswer?: (index: number, correct: boolean | undefined, pick?: number | string) => void;
     deals?: EnduranceDeals; // endurance HoH comps only
+    suddenDeath?: SuddenDeath; // a round of sudden death, not the comp itself
 }
 
 // What's recorded of someone's rounds: right or wrong, and what they answered (or scored) each round.
@@ -82,6 +84,9 @@ export interface SuddenDeath {
     // a secret Head of Household week: who else is in it stays a secret (the round is played against everyone who
     // played the comp, as far as the screen shows)
     secret?: boolean;
+    // where the tie stands: the score the tied finished on, then each round's best score. A comp can carry on from
+    // it (Word Scramble: the next word's length)
+    level?: number;
 }
 
 // Played in rounds: everyone's score is shown between them. A comp played in one go shows nobody's score
@@ -136,6 +141,11 @@ export interface CompDefinition {
     // Comps played in rounds (or questions): anyone's score after their first `rounds` rounds, worked out from
     // their answers and picks (players' and bots' alike). Shown between rounds; see StageScores.
     progress?: (r: RoundData, rounds: number, ctx: SimContext) => number;
+    // sudden death: how many rounds before the tiebreaker (default: as many as the comp itself had), and what the
+    // round is, in place of the usual words. A comp with suddenText carries on from where the tie stands: its
+    // rounds are told the level (SuddenDeath.level, SimContext.level)
+    suddenRounds?: number;
+    suddenText?: (sd: SuddenDeath) => string;
     staged?: boolean; // played in rounds, with the scores between them worked out another way (knockouts)
     // Once everyone's done: the final scores, worked out from everyone's together (a comp where how you do
     // depends on how the others do, like Guess the Number's knockout). Everyone missing keeps their score.

@@ -1,136 +1,7 @@
 import React from "react";
-import { BigButton, pressable, Subtle, Title } from "../ui/common";
+import { pressable, Subtle, Title } from "../ui/common";
 import { CompDefinition, CompProps, SimContext, SimResult } from "./compTypes";
-import { chance, clamp, gaussian, pick, Rand, randInt, sample, seededRand, shuffled } from "./random";
-
-// ---------------- Word Scramble ----------------
-
-const WORDS = [
-    "VETO", "EVICT", "JURY", "ALLIANCE", "BACKDOOR", "NOMINATE", "DIARY", "BLINDSIDE", "FLOATER", "PAWN",
-    "SHOWMANCE", "HOUSEGUEST", "ENDURANCE", "FINALE", "TIEBREAKER", "CAMPAIGN", "TARGET", "SPLIT", "BLOCK", "VOTE",
-];
-const SCRAMBLE_WORDS = 5;
-
-// The words and their scrambles, the same for every player and bot.
-export function generateScramble(rand: Rand) {
-    return sample(rand, WORDS, SCRAMBLE_WORDS).map((w) => {
-        let letters = shuffled(rand, w.split(""));
-        if (letters.join("") === w) letters = [...letters.slice(1), letters[0]];
-        return { word: w, letters };
-    });
-}
-
-function Scramble(props: CompProps) {
-    const [words] = React.useState(() => generateScramble(props.rand));
-    const [index, setIndex] = React.useState(0);
-    const [used, setUsed] = React.useState<number[]>([]);
-    const [solved, setSolved] = React.useState(0);
-    const [shake, setShake] = React.useState(false);
-    const [start] = React.useState(() => performance.now());
-    const current = words[index];
-
-    const advance = (s: number) => {
-        props.report(s * 100);
-        if (index + 1 >= words.length) {
-            const secs = (performance.now() - start) / 1000;
-            props.finish(s * 100 + Math.max(0, 99 - secs * 0.5));
-            return;
-        }
-        setIndex(index + 1);
-        setUsed([]);
-    };
-
-    const tapLetter = (i: number) => {
-        if (used.includes(i)) return;
-        const next = [...used, i];
-        setUsed(next);
-        if (next.length === current.word.length) {
-            const guess = next.map((n) => current.letters[n]).join("");
-            if (guess === current.word) {
-                setSolved(solved + 1);
-                advance(solved + 1);
-            } else {
-                setShake(true);
-                setTimeout(() => {
-                    setShake(false);
-                    setUsed([]);
-                }, 450);
-            }
-        }
-    };
-
-    return (
-        <div>
-            <Title>
-                Word {index + 1} of {words.length}, solved {solved}
-            </Title>
-            <div
-                style={{
-                    minHeight: 52,
-                    fontSize: "2rem",
-                    fontWeight: 800,
-                    letterSpacing: 4,
-                    color: shake ? "#ff6b6b" : undefined,
-                    transform: shake ? "translateX(6px)" : "none",
-                    transition: "transform 60ms",
-                }}
-            >
-                {used.map((n) => current.letters[n]).join("") || "…"}
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6, maxWidth: 420, margin: "0 auto" }}>
-                {current.letters.map((l, i) => (
-                    <button
-                        type="button"
-                        key={i}
-                        className="button is-medium"
-                        disabled={used.includes(i)}
-                        style={{ width: 48, fontWeight: 800, touchAction: "manipulation" }}
-                        onClick={() => tapLetter(i)}
-                    >
-                        {l}
-                    </button>
-                ))}
-            </div>
-            <div style={{ marginTop: 8 }}>
-                <BigButton kind="light" onClick={() => setUsed(used.slice(0, -1))}>
-                    ⌫ Undo
-                </BigButton>
-                <BigButton kind="warning" onClick={() => advance(solved)}>
-                    Skip
-                </BigButton>
-            </div>
-        </div>
-    );
-}
-
-function simulateScramble(ctx: SimContext, skill: number, noise: Rand): SimResult {
-    // the same five words; longer words are harder
-    const words = generateScramble(seededRand(ctx.seed));
-    let solved = 0;
-    let seconds = 0;
-    words.forEach(({ word }) => {
-        if (chance(noise, clamp(0.35 + 0.6 * skill - (word.length - 5) * 0.05, 0.05, 0.98))) {
-            solved++;
-            seconds += 4 + word.length * (1.2 + (1 - skill) * 2);
-        } else {
-            seconds += 15;
-        }
-    });
-    return { score: solved * 100 + Math.max(0, 99 - seconds * 0.5) };
-}
-
-export const ScrambleComp: CompDefinition = {
-    id: "word-scramble",
-    name: "Word Scramble",
-    emoji: "🔤",
-    kind: "skill",
-    rules: `Unscramble ${SCRAMBLE_WORDS} reality show words by tapping the letters in order. Skip any you can't get. Most words solved wins; ties go to a tiebreaker.`,
-    maxSeconds: 180,
-    Component: Scramble,
-    simulate: simulateScramble,
-    botScore: (p) => Math.round(1 + 4 * p) * 100 + p * 60,
-    format: (s) => `${Math.floor(s / 100)} words`,
-};
+import { chance, gaussian, pick, Rand, randInt, seededRand, shuffled } from "./random";
 
 // ---------------- Odd One Out ----------------
 
@@ -223,8 +94,8 @@ export const OddOneOutComp: CompDefinition = {
 
 // ---------------- Maze Runner ----------------
 
-const MAZE = 8;
-const MAZE_LIMIT = 150;
+const MAZE = 13;
+const MAZE_LIMIT = 240;
 
 type Walls = { n: boolean; s: boolean; e: boolean; w: boolean }[];
 
@@ -297,7 +168,7 @@ function MazeRunner(props: CompProps) {
     return (
         <div>
             <Title>Reach the 🏁</Title>
-            <div style={{ display: "grid", gridTemplateColumns: `repeat(${MAZE}, 1fr)`, width: "min(84vw, 320px)", margin: "0 auto", background: "#111827" }}>
+            <div style={{ display: "grid", gridTemplateColumns: `repeat(${MAZE}, 1fr)`, width: "min(92vw, 440px)", margin: "0 auto", background: "#111827" }}>
                 {walls.map((w, i) => (
                     <div
                         key={i}
@@ -310,7 +181,7 @@ function MazeRunner(props: CompProps) {
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            fontSize: "1rem",
+                            fontSize: "min(3.6vw, 0.95rem)",
                         }}
                     >
                         {i === pos ? "🙂" : i === goal ? "🏁" : ""}
@@ -358,7 +229,7 @@ function simulateMazeRunner(ctx: SimContext, skill: number, noise: Rand): SimRes
     const steps = mazePathLength(makeMaze(seededRand(ctx.seed)));
     const seconds = 4 + steps * (0.35 + (1 - skill) * 0.7) + 3 * gaussian(noise);
     if (seconds < MAZE_LIMIT) return { score: 1000 + (MAZE_LIMIT - Math.max(4, seconds)) };
-    return { score: Math.round(40 + 30 * skill) };
+    return { score: Math.round(60 + 40 * skill) };
 }
 
 export const MazeRunnerComp: CompDefinition = {
@@ -371,8 +242,8 @@ export const MazeRunnerComp: CompDefinition = {
     Component: MazeRunner,
     simulate: simulateMazeRunner,
     botScore: (p) => {
-        const t = 25 + (1 - p) * 110;
-        return t < MAZE_LIMIT ? 1000 + (MAZE_LIMIT - t) : Math.round(40 + 30 * p);
+        const t = 50 + (1 - p) * 190;
+        return t < MAZE_LIMIT ? 1000 + (MAZE_LIMIT - t) : Math.round(60 + 40 * p);
     },
     format: (s) => (s >= 1000 ? `escaped in ${Math.round(MAZE_LIMIT - (s - 1000))}s` : "didn't escape"),
 };

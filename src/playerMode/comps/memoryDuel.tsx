@@ -76,10 +76,12 @@ export function botFlip(deck: string[], matched: Matched, seen: number[], open: 
     return anyOf(unseen.length ? unseen : notKnown.length ? notKnown : hidden);
 }
 
-const REPLAY_MS = 1300;
+// The replay: the first card of a turn on its own for a moment, then the second beside it a little longer.
+const FIRST_CARD_MS = 900;
+const SECOND_CARD_MS = 1300;
 
 // The board: whose turn it is, the score, and the cards. `recent`: the turns since this player last looked,
-// replayed one at a time (face up for a moment) before anyone can turn a card over.
+// replayed a card at a time (each turned over in turn, face up for a moment) before anyone can turn a card over.
 export function MemoryDuelBoard(props: {
     title: string;
     players: Houseguest[]; // the two in this duel
@@ -96,23 +98,30 @@ export function MemoryDuelBoard(props: {
     tied?: boolean; // the duel ended in a tie: they go again
 }) {
     const { deck, open, recent, players } = props;
-    const [replay, setReplay] = React.useState(0);
+    // the replay, a card at a time: step 2t is turn t's first card, 2t + 1 both of them
+    const [step, setStep] = React.useState(0);
     const [sent, setSent] = React.useState(false);
+    const steps = recent.length * 2;
     React.useEffect(() => {
-        if (replay >= recent.length) return;
-        const t = setTimeout(() => setReplay((r) => r + 1), REPLAY_MS);
+        if (step >= steps) return;
+        const t = setTimeout(() => setStep((r) => r + 1), step % 2 === 0 ? FIRST_CARD_MS : SECOND_CARD_MS);
         return () => clearTimeout(t);
-    }, [replay, recent.length]);
-    const replaying = replay < recent.length ? recent[replay] : null;
+    }, [step, steps]);
+    const replay = Math.floor(step / 2);
+    const replaying = step < steps ? recent[replay] : null;
+    // the cards of the turn being replayed that are face up so far
+    const upNow = replaying ? replaying.cards.slice(0, step % 2 === 0 ? 1 : 2) : [];
+    const pairUp = !!replaying && upNow.length === 2 && isPair(deck, replaying);
     // during the replay: the board as it was then (pairs found later aren't shown yet)
     const later = new Set(recent.slice(replay).flatMap((t) => (isPair(deck, t) ? t.cards : [])));
     const matched: Matched = {};
     Object.keys(props.matched).forEach((c) => {
-        if (!replaying || !later.has(+c) || replaying.cards.includes(+c)) matched[+c] = props.matched[+c];
+        if (!replaying || !later.has(+c) || (pairUp && replaying.cards.includes(+c))) matched[+c] = props.matched[+c];
     });
     const scores: { [id: number]: number } = { ...props.scores };
-    if (replaying) recent.slice(replay + 1).forEach((t) => isPair(deck, t) && (scores[t.by] = (scores[t.by] || 0) - 1));
-    const shown = new Set(replaying ? replaying.cards : open);
+    if (replaying)
+        recent.slice(pairUp ? replay + 1 : replay).forEach((t) => isPair(deck, t) && (scores[t.by] = (scores[t.by] || 0) - 1));
+    const shown = new Set(replaying ? upNow : open);
     const byId = (id: number) => players.find((p) => p.id === id)!;
     const actor = byId(props.actorId);
     const over = !!props.onDone;
@@ -126,8 +135,8 @@ export function MemoryDuelBoard(props: {
     const winner = over && !props.tied ? actor : null;
     let status: string;
     if (replaying)
-        status = `${byId(replaying.by).name} turned over ${replaying.cards.map((c) => deck[c]).join(" and ")}${
-            replaying.cards.length < 2 ? "." : isPair(deck, replaying) ? ": a pair!" : ": no match."
+        status = `${byId(replaying.by).name} turned over ${upNow.map((c) => deck[c]).join(" and ")}${
+            upNow.length < 2 ? (replaying.cards.length < 2 ? "." : "…") : isPair(deck, replaying) ? ": a pair!" : ": no match."
         }`;
     else if (over && props.tied) status = `It's a tie, ${DUEL_PAIRS / 2} pairs each! A new deck: you go again.`;
     else if (winner) {
@@ -189,7 +198,7 @@ export function MemoryDuelBoard(props: {
             </div>
             <div className="bbb-duel-actions">
                 {replaying && (
-                    <button type="button" className="button is-small is-light" onClick={() => setReplay(recent.length)}>
+                    <button type="button" className="button is-small is-light" onClick={() => setStep(steps)}>
                         Skip ahead
                     </button>
                 )}

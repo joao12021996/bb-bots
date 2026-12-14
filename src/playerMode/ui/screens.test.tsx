@@ -1051,12 +1051,25 @@ describe("player mode screens", () => {
                     onFlip={(card) => flipped.push(card)}
                 />
             );
-            // the rival's pair, face up, and nothing to click until the replay is over
-            expect(c.textContent).toContain(`${players[1].name} turned over ${deck[0]} and ${deck[0]}: a pair!`);
+            // the rival's turn, a card at a time, and nothing to click until the replay is over
             const cards = () => Array.from(c.querySelectorAll(".bbb-duel-card")) as HTMLButtonElement[];
+            const up = () => cards().filter((b) => b.classList.contains("is-up")).length;
+            expect(c.textContent).toContain(`${players[1].name} turned over ${deck[0]}…`);
+            expect(up()).toBe(1); // the pair isn't shown as found yet
+            expect(c.textContent).not.toContain("a pair!");
             expect(cards().every((b) => b.disabled)).toBe(true);
             act(() => {
+                jest.advanceTimersByTime(900);
+            });
+            expect(c.textContent).toContain(`${players[1].name} turned over ${deck[0]} and ${deck[0]}: a pair!`);
+            expect(up()).toBe(2);
+            act(() => {
                 jest.advanceTimersByTime(1300);
+            });
+            expect(c.textContent).not.toContain("no match");
+            expect(up()).toBe(3); // the pair, and the next turn's first card
+            act(() => {
+                jest.advanceTimersByTime(900);
             });
             expect(c.textContent).toContain("no match");
             click(c, "Skip ahead");

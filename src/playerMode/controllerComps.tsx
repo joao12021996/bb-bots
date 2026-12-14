@@ -1124,8 +1124,10 @@ export abstract class ControllerComps extends ControllerCore {
     // of them is ahead; other comps (and a sudden death that goes on longer than the comp itself) go to the tiebreaker.
     protected settleTie(title: string, comp: CompDefinition, tiedIds: number[], seed: number, results: CompResult[], done: (winnerId: number) => void) {
         if (!comp.progress) return this.tiebreak(title, tiedIds, seed, done);
-        const rounds = Math.max(1, ...results.map((r) => Math.max((r.answers || []).length, (r.picks || []).length)));
-        this.suddenDeath(title, comp, tiedIds, seed, rounds, done, 1, results.map((r) => r.id));
+        const rounds = comp.suddenRounds || Math.max(1, ...results.map((r) => Math.max((r.answers || []).length, (r.picks || []).length)));
+        // a comp that carries on from where the tie stands (Word Scramble) is told the score they tied on
+        const tiedOn = comp.suddenText ? results.find((r) => r.id === tiedIds[0]) : undefined;
+        this.suddenDeath(title, comp, tiedIds, seed, rounds, done, 1, results.map((r) => r.id), tiedOn ? tiedOn.score : undefined);
     }
 
     // One round of sudden death: everyone tied plays one fresh round of the comp (players all at once online), and it's
@@ -1141,7 +1143,8 @@ export abstract class ControllerComps extends ControllerCore {
         rounds: number,
         done: (winnerId: number) => void,
         round: number,
-        fieldIds: number[] = tiedIds
+        fieldIds: number[] = tiedIds,
+        level?: number
     ) {
         if (round > rounds) return this.tiebreak(title, tiedIds, seed, done);
         const sdSeed = hashcode(`${seed}:sudden:${round}`);
@@ -1149,7 +1152,7 @@ export abstract class ControllerComps extends ControllerCore {
         const sealed = this.sealed();
         // who the round's screens show as playing: the tied, or (in secret) everyone who played the comp
         const lineup = sealed ? fieldIds.map((id) => this.player(id)) : tied;
-        const ctx = (playerId?: number) => ({ seed: sdSeed, gameState: this.gameState, history: this.compHistory, participants: lineup, playerId });
+        const ctx = (playerId?: number) => ({ seed: sdSeed, gameState: this.gameState, history: this.compHistory, participants: lineup, playerId, level });
         const scoreOf = (r: RoundData) =>
             (r.answers && r.answers.length) || (r.picks && r.picks.length) ? comp.progress!(r, 1, ctx()) : SUDDEN_DEATH_WORST;
         // a bot plays the same fresh round, and only its first round counts
@@ -1172,7 +1175,7 @@ export abstract class ControllerComps extends ControllerCore {
                 seed: sdSeed,
                 opponents: [],
                 moreToPlay,
-                suddenDeath: sealed ? { round, rounds, secret: true } : { round, rounds },
+                suddenDeath: { round, rounds, ...(sealed ? { secret: true } : {}), ...(level !== undefined ? { level } : {}) },
                 onScore: (score) => answer(typeof score === "number" && isFinite(score) ? score : SUDDEN_DEATH_WORST),
             }),
             (answers) => {
@@ -1207,7 +1210,7 @@ export abstract class ControllerComps extends ControllerCore {
                     name: "Sudden death",
                     captions,
                     onDone: () =>
-                        winnerId !== undefined ? done(winnerId) : this.suddenDeath(title, comp, leaders, seed, rounds, done, round + 1, fieldIds),
+                        winnerId !== undefined ? done(winnerId) : this.suddenDeath(title, comp, leaders, seed, rounds, done, round + 1, fieldIds, level !== undefined && best > SUDDEN_DEATH_WORST ? best : level),
                 });
             },
             (player) => botRound(player),
